@@ -1,6 +1,7 @@
 /** Payments against invoices. Each one updates the invoice's paid figure and status. */
 import { formatAmount, toMvr } from "@/lib/money"
 import type { PaymentInput } from "@/lib/schemas"
+import { attachmentsCleanup, deleteObjects } from "./attachments"
 import { auditStatement } from "./audit"
 import { likePattern, newId, now, pageOf } from "./db"
 import type { Page, Scope } from "./db"
@@ -22,6 +23,7 @@ export interface PaymentSummary {
   reference: string
   createdBy: string
   createdAt: number
+  attachmentCount: number
 }
 
 interface PaymentRow {
@@ -39,6 +41,7 @@ interface PaymentRow {
   reference: string
   created_by: string
   created_at: number
+  attachment_count?: number
 }
 
 const toSummary = (r: PaymentRow): PaymentSummary => ({
@@ -56,6 +59,7 @@ const toSummary = (r: PaymentRow): PaymentSummary => ({
   reference: r.reference,
   createdBy: r.created_by,
   createdAt: r.created_at,
+  attachmentCount: r.attachment_count ?? 0,
 })
 
 export async function listPayments(
@@ -79,7 +83,10 @@ export async function listPayments(
     db.prepare(`SELECT COUNT(*) AS n ${from} ${clause}`).bind(...args),
     db
       .prepare(
-        `SELECT p.*, d.number AS invoice_number, d.customer_name, d.currency ${from} ${clause}
+        `SELECT p.*, d.number AS invoice_number, d.customer_name, d.currency,
+          (SELECT COUNT(*) FROM attachments a WHERE a.business_id = p.business_id
+            AND a.entity_type = 'payment' AND a.entity_id = p.id) AS attachment_count
+         ${from} ${clause}
          ORDER BY p.date DESC, p.created_at DESC LIMIT ? OFFSET ?`
       )
       .bind(...args, size, (opts.page - 1) * size),
@@ -139,7 +146,13 @@ export async function recordPayment(
   return id
 }
 
-export async function deletePayment(s: Scope, id: string, by: string, today: string) {
+export async function deletePayment(
+  s: Scope,
+  id: string,
+  by: string,
+  today: string,
+  bucket?: R2Bucket
+) {
   const db = s.db
   const row = await db
     .prepare(
@@ -148,7 +161,9 @@ export async function deletePayment(s: Scope, id: string, by: string, today: str
     .bind(id, s.bid)
     .first<PaymentRow>()
   if (!row) throw notFound("That payment")
+  const files = await attachmentsCleanup(s, "payment", id)
   await db.batch([
+    files.statement,
     db.prepare("DELETE FROM payments WHERE id = ?").bind(id),
     auditStatement(s, {
       actor: by,
@@ -158,5 +173,6 @@ export async function deletePayment(s: Scope, id: string, by: string, today: str
       summary: `Removed a ${row.currency} ${formatAmount(row.amount)} payment from ${row.invoice_number}`,
     }),
   ])
+  if (bucket) await deleteObjects(bucket, files.keys)
   await refreshInvoice(s, row.invoice_id, today)
 }

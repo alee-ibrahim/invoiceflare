@@ -114,6 +114,7 @@ const RESTORE_ORDER = [
   "document_lines",
   "payments",
   "expenses",
+  "attachments",
   "email_log",
   "audit_log",
 ]

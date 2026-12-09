@@ -2,6 +2,7 @@
 import { useRouter } from "@tanstack/react-router"
 import * as React from "react"
 import { toast } from "sonner"
+import { AttachButtons, PendingFiles, uploadAttachment } from "@/components/attachments"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -227,11 +228,12 @@ function PaymentDialogBody({
   const [bank, setBank] = React.useState("BML")
   const [reference, setReference] = React.useState("")
   const [notes, setNotes] = React.useState("")
+  const [files, setFiles] = React.useState<Array<File>>([])
   const [error, setError] = React.useState<string | null>(null)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[92svh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Record a payment</DialogTitle>
           <DialogDescription>
@@ -302,6 +304,22 @@ function PaymentDialogBody({
             <FieldLabel htmlFor="pay-notes">Notes</FieldLabel>
             <Input id="pay-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
+          <Field className="min-w-0 sm:col-span-2">
+            <FieldLabel>Cheque or slip</FieldLabel>
+            <AttachButtons
+              id="pay-files"
+              cameraLabel="Attach cheque/slip"
+              fileLabel="Choose file"
+              onFiles={(picked) => setFiles((f) => [...f, ...picked])}
+            />
+            <PendingFiles
+              files={files}
+              onRemove={(i) => setFiles((f) => f.filter((_, j) => j !== i))}
+            />
+            <FieldDescription>
+              A photo of the cheque or the transfer slip, or a PDF. Up to 20 MB each.
+            </FieldDescription>
+          </Field>
         </FieldGroup>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -313,22 +331,31 @@ function PaymentDialogBody({
               const minor = parseMoney(amount)
               if (minor === null || minor <= 0) return setError("Enter an amount above zero.")
               if (minor > invoice.balance) return setError("More than is owed.")
-              const ok = await run(
-                () =>
-                  recordPaymentFn({
-                    data: {
-                      business,
-                      invoiceId: invoice.id,
-                      date,
-                      amount: minor,
-                      method,
-                      bank,
-                      reference,
-                      notes,
-                    },
-                  }),
-                "Payment recorded"
-              )
+              const ok = await run(async () => {
+                const id = await recordPaymentFn({
+                  data: {
+                    business,
+                    invoiceId: invoice.id,
+                    date,
+                    amount: minor,
+                    method,
+                    bank,
+                    reference,
+                    notes,
+                  },
+                })
+                // The payment stands even if a file fails; say which, and it can be added later.
+                for (const file of files) {
+                  try {
+                    await uploadAttachment(business, "payment", id, file)
+                  } catch (failure) {
+                    toast.error(
+                      failure instanceof Error ? failure.message : `${file.name} was not attached.`
+                    )
+                  }
+                }
+                return id
+              }, "Payment recorded")
               if (ok !== undefined) onOpenChange(false)
             }}
           >

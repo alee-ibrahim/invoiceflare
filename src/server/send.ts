@@ -8,6 +8,7 @@ import { customerStatement, defaultRecipients, getCustomer } from "./customers"
 import { now } from "./db"
 import type { Scope } from "./db"
 import type { SettingsEnv } from "./settings"
+import { emailAttachments } from "./attachments"
 import type { DocumentDetail } from "./documents"
 import { ensureShareToken, getDocument, issueDocument } from "./documents"
 import type { EmailEnv } from "./email"
@@ -100,6 +101,7 @@ export async function sendDocument(
   const doc = await getDocument(s, request.id)
   if (doc.status === "void") throw invalid("This document is void.")
   const pdf = await renderDocumentPdf(env, doc, business)
+  const extra = await emailAttachments(s, env.FILES, doc.id)
   const link = shareUrl(origin, token)
   await sendMail(
     {
@@ -125,6 +127,7 @@ export async function sendDocument(
       ),
       attachments: [
         { filename: pdfFilename(business, doc), content: pdf, type: "application/pdf" },
+        ...extra,
       ],
     }
   )

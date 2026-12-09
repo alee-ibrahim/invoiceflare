@@ -28,6 +28,12 @@ import {
   sendSchema,
   slugSchema,
 } from "@/lib/schemas"
+import {
+  ATTACHMENT_ENTITIES,
+  deleteAttachment,
+  listAttachments,
+  updateAttachment,
+} from "@/server/attachments"
 import { listAudit } from "@/server/audit"
 import {
   createBusiness,
@@ -72,7 +78,6 @@ import {
   expenseCategories,
   getExpense,
   listExpenses,
-  removeReceipt,
   updateExpense,
 } from "@/server/expenses"
 import { runImport } from "@/server/importer"
@@ -286,7 +291,9 @@ export const archiveCustomerFn = createServerFn({ method: "POST" })
 export const deleteCustomerFn = createServerFn({ method: "POST" })
   .validator(byId)
   .handler(({ context, data }) =>
-    secure(context, data.business, "delete", (call) => deleteCustomer(call.s, data.id, call.by))
+    secure(context, data.business, "delete", (call) =>
+      deleteCustomer(call.s, data.id, call.by, call.env.FILES)
+    )
   )
 
 const statementRange = byId
@@ -428,7 +435,9 @@ export const voidDocumentFn = createServerFn({ method: "POST" })
 export const deleteDocumentFn = createServerFn({ method: "POST" })
   .validator(byId)
   .handler(({ context, data }) =>
-    secure(context, data.business, "delete", (call) => deleteDocument(call.s, data.id, call.by))
+    secure(context, data.business, "delete", (call) =>
+      deleteDocument(call.s, data.id, call.by, call.env.FILES)
+    )
   )
 
 export const shareDocumentFn = createServerFn({ method: "POST" })
@@ -485,7 +494,7 @@ export const deletePaymentFn = createServerFn({ method: "POST" })
   .validator(byId)
   .handler(({ context, data }) =>
     secure(context, data.business, "finance.write", async (call) =>
-      deletePayment(call.s, data.id, call.by, await call.today())
+      deletePayment(call.s, data.id, call.by, await call.today(), call.env.FILES)
     )
   )
 
@@ -533,11 +542,42 @@ export const deleteExpenseFn = createServerFn({ method: "POST" })
     )
   )
 
-export const removeReceiptFn = createServerFn({ method: "POST" })
+/* Attachments (uploads go to /b/<business>/_attachments/<type>/<id>, src/server/routes.ts) */
+
+const attachmentOf = biz.extend({ entityType: z.enum(ATTACHMENT_ENTITIES), entityId: idSchema })
+
+export const listAttachmentsFn = createServerFn({ method: "GET" })
+  .validator(attachmentOf)
+  .handler(({ context, data }) =>
+    secure(context, data.business, "app.read", (call) =>
+      listAttachments(call.s, data.entityType, data.entityId)
+    )
+  )
+
+export const updateAttachmentFn = createServerFn({ method: "POST" })
+  .validator(
+    byId.extend({
+      note: z.string().max(500).optional(),
+      inShare: z.boolean().optional(),
+      inEmail: z.boolean().optional(),
+    })
+  )
+  .handler(({ context, data }) =>
+    secure(context, data.business, "attachments.write", (call) =>
+      updateAttachment(
+        call.s,
+        data.id,
+        { note: data.note, inShare: data.inShare, inEmail: data.inEmail },
+        call.by
+      )
+    )
+  )
+
+export const deleteAttachmentFn = createServerFn({ method: "POST" })
   .validator(byId)
   .handler(({ context, data }) =>
-    secure(context, data.business, "expenses.write", (call) =>
-      removeReceipt(call.s, call.env.FILES, data.id, call.by)
+    secure(context, data.business, "delete", (call) =>
+      deleteAttachment(call.s, call.env.FILES, data.id, call.by)
     )
   )
 

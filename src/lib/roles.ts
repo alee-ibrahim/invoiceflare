@@ -30,9 +30,11 @@ export const PERMISSIONS = {
   "documents.write": ALL,
   "expenses.write": ALL,
   "recurring.write": ALL,
+  /** Attach files (cheque photos, slips, contracts) to records and change their notes. */
+  "attachments.write": ALL,
   /** Void invoices, issue credit notes, record and remove payments. */
   "finance.write": FINANCE,
-  /** Delete anything: customers, drafts, expenses, schedules. */
+  /** Delete anything: customers, drafts, expenses, schedules, attachments. */
   delete: FINANCE,
   /** Dashboard figures, reports, MIRA returns and exports, statements. */
   "reports.read": FINANCE,

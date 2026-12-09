@@ -16,6 +16,11 @@ import {
 } from "lucide-react"
 import * as React from "react"
 import { toast } from "sonner"
+import {
+  AttachmentsCard,
+  PaymentAttachmentsButton,
+  PaymentAttachmentsDialog,
+} from "@/components/attachments"
 import { ConfirmDialog, PaymentDialog, SendDialog, useAction } from "@/components/dialogs"
 import { DETAIL_PATHS, EDIT_PATHS, KIND_PATHS } from "@/components/document-table"
 import { Money } from "@/components/money"
@@ -76,6 +81,7 @@ export function DocumentView({
   const [sending, setSending] = React.useState(false)
   const [paying, setPaying] = React.useState(false)
   const [confirm, setConfirm] = React.useState<Confirm>(null)
+  const [paymentFiles, setPaymentFiles] = React.useState<{ id: string; label: string } | null>(null)
   const label = KIND_LABELS[doc.kind]
   const isDraft = doc.status === "draft"
   const editable =
@@ -468,6 +474,16 @@ export function DocumentView({
                           {p.reference ? ` · ${p.reference}` : ""}
                         </div>
                       </div>
+                      <PaymentAttachmentsButton
+                        count={p.attachmentCount}
+                        label={`${formatDay(p.date)} ${doc.currency} ${formatAmount(p.amount)}`}
+                        onClick={() =>
+                          setPaymentFiles({
+                            id: p.id,
+                            label: `${doc.currency} ${formatAmount(p.amount)} on ${formatDay(p.date)} · ${methodLabel(p.method)}${p.reference ? ` · ${p.reference}` : ""}`,
+                          })
+                        }
+                      />
                       {canFinance && (
                         <Button
                           variant="ghost"
@@ -489,6 +505,16 @@ export function DocumentView({
               )}
             </Card>
           )}
+
+          <AttachmentsCard
+            entityType="document"
+            entityId={doc.id}
+            description={
+              doc.kind === "quote"
+                ? "Signed copies, specs, the customer's PO"
+                : "Signed copies, delivery notes, the customer's PO"
+            }
+          />
 
           <Card size="sm">
             <CardHeader>
@@ -571,6 +597,10 @@ export function DocumentView({
           invoice={{ id: doc.id, number: doc.number, currency: doc.currency, balance: doc.balance }}
         />
       )}
+      <PaymentAttachmentsDialog
+        payment={paymentFiles}
+        onOpenChange={(o) => !o && setPaymentFiles(null)}
+      />
       <ConfirmDialog
         open={confirm === "void"}
         onOpenChange={(o) => !o && setConfirm(null)}

@@ -12,6 +12,7 @@ import {
   Trash2Icon,
 } from "lucide-react"
 import * as React from "react"
+import { AttachmentsCard } from "@/components/attachments"
 import { ConfirmDialog, useAction } from "@/components/dialogs"
 import { DocumentTable } from "@/components/document-table"
 import { Money } from "@/components/money"
@@ -262,6 +263,11 @@ function CustomerPage() {
               </CardContent>
             )}
           </Card>
+          <AttachmentsCard
+            entityType="customer"
+            entityId={customer.id}
+            description="Contracts, purchase orders, letters"
+          />
         </div>
       </div>
 

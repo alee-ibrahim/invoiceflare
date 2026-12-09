@@ -1,11 +1,11 @@
-/** Expenses and their receipts (photos or PDFs in R2). */
+/** Expenses. Their receipts are attachments (src/server/attachments.ts). */
 import { formatAmount, toMvr } from "@/lib/money"
 import type { ExpenseInput, ExpensesSearch } from "@/lib/schemas"
+import { attachmentsCleanup, deleteObjects } from "./attachments"
 import { auditStatement } from "./audit"
-import { filePrefix } from "./business"
 import { likePattern, newId, now, pageOf } from "./db"
 import type { Page, Scope } from "./db"
-import { AppError, invalid, notFound } from "./errors"
+import { invalid, notFound } from "./errors"
 
 export interface Expense {
   id: string
@@ -26,8 +26,9 @@ export interface Expense {
   expenditure: "revenue" | "capital"
   paymentMethod: string
   hasReceipt: boolean
-  receiptType: string | null
-  receiptName: string | null
+  /** The first attachment (the receipt), if any. */
+  receiptId: string | null
+  attachmentCount: number
   recurringId: string | null
   createdBy: string
   createdAt: number
@@ -54,6 +55,8 @@ interface ExpenseRow {
   receipt_key: string | null
   receipt_type: string | null
   receipt_name: string | null
+  receipt_id?: string | null
+  attachment_count?: number
   recurring_id: string | null
   created_by: string
   created_at: number
@@ -77,13 +80,21 @@ const toExpense = (r: ExpenseRow): Expense => ({
   gstRate: r.gst_rate,
   expenditure: r.expenditure,
   paymentMethod: r.payment_method,
-  hasReceipt: r.receipt_key !== null,
-  receiptType: r.receipt_type,
-  receiptName: r.receipt_name,
+  hasReceipt: Boolean(r.receipt_id),
+  receiptId: r.receipt_id ?? null,
+  attachmentCount: r.attachment_count ?? 0,
   recurringId: r.recurring_id,
   createdBy: r.created_by,
   createdAt: r.created_at,
 })
+
+/** An expense with its receipt (first attachment) and attachment count. */
+const EXPENSE_SELECT = `SELECT e.*,
+  (SELECT a.id FROM attachments a WHERE a.business_id = e.business_id AND a.entity_type = 'expense'
+    AND a.entity_id = e.id ORDER BY a.uploaded_at, a.id LIMIT 1) AS receipt_id,
+  (SELECT COUNT(*) FROM attachments a WHERE a.business_id = e.business_id AND a.entity_type = 'expense'
+    AND a.entity_id = e.id) AS attachment_count
+  FROM expenses e`
 
 export interface ExpensePage extends Page<Expense> {
   sumMvr: number
@@ -127,7 +138,7 @@ export async function listExpenses(
       .bind(...args),
     db
       .prepare(
-        `SELECT * FROM expenses ${clause} ORDER BY date DESC, created_at DESC LIMIT ? OFFSET ?`
+        `${EXPENSE_SELECT} ${clause} ORDER BY e.date DESC, e.created_at DESC LIMIT ? OFFSET ?`
       )
       .bind(...args, size, (search.page - 1) * size),
   ])
@@ -142,7 +153,7 @@ export async function listExpenses(
 export async function getExpenseRow(s: Scope, id: string): Promise<ExpenseRow> {
   const db = s.db
   const row = await db
-    .prepare("SELECT * FROM expenses WHERE id = ? AND business_id = ?")
+    .prepare(`${EXPENSE_SELECT} WHERE e.id = ? AND e.business_id = ?`)
     .bind(id, s.bid)
     .first<ExpenseRow>()
   if (!row) throw notFound("That expense")
@@ -280,7 +291,9 @@ export async function deleteExpense(
 ): Promise<void> {
   const db = s.db
   const row = await getExpenseRow(s, id)
+  const files = await attachmentsCleanup(s, "expense", id)
   await db.batch([
+    files.statement,
     db.prepare("DELETE FROM expenses WHERE id = ?").bind(id),
     auditStatement(s, {
       actor: by,
@@ -290,72 +303,5 @@ export async function deleteExpense(
       summary: `Deleted expense to ${row.vendor}, ${row.currency} ${formatAmount(row.amount)} on ${row.date}`,
     }),
   ])
-  if (row.receipt_key) await bucket.delete(row.receipt_key)
-}
-
-export const RECEIPT_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/heic",
-  "application/pdf",
-]
-export const MAX_RECEIPT_BYTES = 15 * 1024 * 1024
-
-export async function attachReceipt(
-  s: Scope,
-  bucket: R2Bucket,
-  id: string,
-  file: File,
-  by: string
-): Promise<void> {
-  const db = s.db
-  if (!RECEIPT_TYPES.includes(file.type)) {
-    throw new AppError(
-      415,
-      "UNSUPPORTED",
-      "Receipts can be photos (JPEG, PNG, WebP, HEIC) or PDFs."
-    )
-  }
-  if (file.size > MAX_RECEIPT_BYTES) throw invalid("Receipts are limited to 15 MB.")
-  const row = await getExpenseRow(s, id)
-  const key = `${filePrefix(s.bid)}receipts/${id}/${crypto.randomUUID()}`
-  await bucket.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } })
-  const name = file.name.slice(0, 200) || "receipt"
-  await db.batch([
-    db
-      .prepare(
-        "UPDATE expenses SET receipt_key = ?, receipt_type = ?, receipt_name = ?, updated_at = ? WHERE id = ?"
-      )
-      .bind(key, file.type, name, now(), id),
-    auditStatement(s, {
-      actor: by,
-      action: "expense.receipt",
-      entity: "expense",
-      entityId: id,
-      summary: `Attached a receipt to the expense to ${row.vendor}`,
-    }),
-  ])
-  if (row.receipt_key) await bucket.delete(row.receipt_key)
-}
-
-export async function removeReceipt(s: Scope, bucket: R2Bucket, id: string, by: string) {
-  const db = s.db
-  const row = await getExpenseRow(s, id)
-  if (!row.receipt_key) return
-  await db.batch([
-    db
-      .prepare(
-        "UPDATE expenses SET receipt_key = NULL, receipt_type = NULL, receipt_name = NULL, updated_at = ? WHERE id = ?"
-      )
-      .bind(now(), id),
-    auditStatement(s, {
-      actor: by,
-      action: "expense.receipt_remove",
-      entity: "expense",
-      entityId: id,
-      summary: `Removed the receipt from the expense to ${row.vendor}`,
-    }),
-  ])
-  await bucket.delete(row.receipt_key)
+  await deleteObjects(bucket, row.receipt_key ? [...files.keys, row.receipt_key] : files.keys)
 }

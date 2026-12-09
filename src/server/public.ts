@@ -3,18 +3,20 @@
  * figures and a download button, /s/<token>.pdf is the PDF. The token is 32
  * random characters (about 186 bits), made when a document is first shared,
  * and can be turned off from the document page. Drafts and void documents are
- * never served.
+ * never served. A document's attachments appear only when marked "include in
+ * share", at /s/<token>/a/<attachment id>.
  */
 import { formatDay } from "@/lib/dates"
 import { formatMoney } from "@/lib/money"
 import { KIND_LABELS, STATUS_LABELS } from "@/lib/status"
+import { sharedAttachments } from "./attachments"
 import { getBusiness } from "./business"
 import { documentByToken, getDocument } from "./documents"
 import { escapeHtml, htmlPage } from "./html"
 import type { AppEnv } from "./send"
 import { pdfFilename, renderDocumentPdf } from "./send"
 
-const TOKEN = /^\/s\/([A-Za-z0-9]{32})(\.pdf)?$/
+const TOKEN = /^\/s\/([A-Za-z0-9]{32})(\.pdf|\/a\/[A-Za-z0-9_-]{6,64})?$/
 
 export function isPublicPath(pathname: string): boolean {
   return pathname.startsWith("/s/")
@@ -44,6 +46,28 @@ export async function handlePublic(
   const scope = { db: env.DB, bid: row.business_id }
   const doc = await getDocument(scope, row.id)
   const business = await getBusiness(scope)
+
+  const files = await sharedAttachments(scope, row.id)
+
+  if (match[2]?.startsWith("/a/")) {
+    const file = files.find((f) => f.id === match[2]!.slice(3))
+    const object = file ? await env.FILES.get(file.r2_key) : null
+    if (!file || !object) {
+      return htmlPage("Not found", "<h1>Not found</h1><p>This file is not shared.</p>", 404)
+    }
+    const headers: Record<string, string> = {
+      "Content-Type": file.mime,
+      "Content-Disposition": `${url.searchParams.has("download") ? "attachment" : "inline"}; filename="${file.filename.replace(/[^A-Za-z0-9._-]+/g, "-")}"`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      "X-Robots-Tag": "noindex",
+    }
+    if (file.mime !== "application/pdf") {
+      headers["Content-Security-Policy"] = "sandbox; default-src 'none'; img-src 'self' data:"
+    }
+    return new Response(object.body, { headers })
+  }
 
   if (match[2]) {
     const pdf = await renderDocumentPdf(env, doc, business)
@@ -98,6 +122,16 @@ export async function handlePublic(
       )
       .join("")}</table>
 <p><a class="button" href="${escapeHtml(pdfHref)}">View PDF</a> <a class="button secondary" href="${escapeHtml(pdfHref)}?download">Download</a></p>
+${
+  files.length
+    ? `<h2>Attachments</h2><ul>${files
+        .map(
+          (f) =>
+            `<li><a href="${escapeHtml(`${url.pathname}/a/${f.id}`)}">${escapeHtml(f.filename)}</a>${f.note ? ` · ${escapeHtml(f.note)}` : ""}</li>`
+        )
+        .join("")}</ul>`
+    : ""
+}
 ${banks}`,
     200
   )

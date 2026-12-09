@@ -1,7 +1,7 @@
 # invoiceflare: notes for agents
 
 Invoicing, expenses and Maldives (MIRA) GST returns on one Cloudflare Worker: D1 for data, R2
-for the logo and receipts, Cloudflare Access for sign-in. README.md covers what it does and how
+for the logo and attachments, Cloudflare Access for sign-in. README.md covers what it does and how
 to deploy it; docs/mira.md the tax rules and their sources. This file covers the rules that are
 easy to break.
 
@@ -52,7 +52,7 @@ easy to break.
 - **Every server function goes through `secure(context, business, permission, …)`** (or
   `secureInstall` for install-level calls) in `src/functions/core.ts`, with a permission from
   `src/lib/roles.ts`. test/server/roles.test.ts
-  fails if one doesn't. Non-function routes (`/b/<slug>/_pdf`, `_receipt`, `_logo`, `_statement`,
+  fails if one doesn't. Non-function routes (`/b/<slug>/_pdf`, `_attachment(s)`, `_logo`, `_statement`,
   `_export`) check membership and their own permission in `src/server/routes.ts`.
 - **Access authenticates; memberships authorize.** `src/server/auth.ts` verifies the Access
   JWT (fail closed; per-hostname team and AUD for businesses' own domains); `resolvePerson` and
@@ -62,7 +62,10 @@ easy to break.
   `x-tsr-serverfn` header). Keep that, whatever the framework does.
 - **Public links** (`/s/<token>`) are the only unauthenticated paths: 32-character random
   tokens, issued documents only, revocable.
-- **Uploaded receipts are hostile**: served with a sandbox CSP and `nosniff`.
+- **Uploaded files are hostile**: attachments (`src/server/attachments.ts`, receipts included)
+  are typed by sniffing their bytes, capped at 20 MB, and served with a sandbox CSP and
+  `nosniff`. They are members-only; the public link shows one only when `in_share` is set.
+  Deleting a record deletes its attachments (`attachmentsCleanup` in the same batch).
 - **Every write adds an audit row**, in the same `db.batch` where it can (`auditStatement`).
 - D1 migrations run before the new Worker deploys, so once deployed they must be additive.
 - The daily cron backs the database up to R2 (`src/server/backup.ts`) before it does anything

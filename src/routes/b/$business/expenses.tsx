@@ -86,11 +86,11 @@ function Actions({ expense }: { expense: Expense }) {
               Edit
             </DropdownMenuItem>
           )}
-          {expense.hasReceipt && (
+          {expense.receiptId && (
             <DropdownMenuItem
               render={
                 <a
-                  href={`/b/${business}/_receipt/${expense.id}`}
+                  href={`/b/${business}/_attachment/${expense.receiptId}`}
                   target="_blank"
                   rel="noreferrer"
                 />
@@ -123,7 +123,11 @@ const columns = helper.columns([
         {i.row.original.hasReceipt && (
           <PaperclipIcon
             className="size-3.5 shrink-0 text-muted-foreground"
-            aria-label="Has a receipt"
+            aria-label={
+              i.row.original.attachmentCount > 1
+                ? `${i.row.original.attachmentCount} attachments`
+                : "Has a receipt"
+            }
           />
         )}
       </span>
