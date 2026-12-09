@@ -79,6 +79,10 @@ function ExpenseDialogBody({
   const [gst, setGst] = React.useState(existing ? minorToDecimal(existing.gst) : "")
   const [gstTouched, setGstTouched] = React.useState(Boolean(existing))
   const [claimable, setClaimable] = React.useState(existing?.gstClaimable ?? true)
+  const [gstRate, setGstRate] = React.useState(existing?.gstRate ?? info.business.defaultTaxRate)
+  const [expenditure, setExpenditure] = React.useState<"revenue" | "capital">(
+    existing?.expenditure ?? "revenue"
+  )
   const [method, setMethod] = React.useState<(typeof PAYMENT_METHODS)[number]>(
     (PAYMENT_METHODS as ReadonlyArray<string>).includes(existing?.paymentMethod ?? "")
       ? (existing!.paymentMethod as (typeof PAYMENT_METHODS)[number])
@@ -92,7 +96,7 @@ function ExpenseDialogBody({
     setAmount(value)
     if (!gstTouched) {
       const minor = parseMoney(value)
-      setGst(minor === null ? "" : minorToDecimal(taxIncluded(minor, info.business.defaultTaxRate)))
+      setGst(minor === null ? "" : minorToDecimal(taxIncluded(minor, gstRate)))
     }
   }
 
@@ -122,6 +126,8 @@ function ExpenseDialogBody({
       amount: amountMinor!,
       gst: gstMinor!,
       gstClaimable: claimable,
+      gstRate,
+      expenditure,
       paymentMethod: method,
     }
     const ok = await run(
@@ -270,6 +276,33 @@ function ExpenseDialogBody({
               value={billNumber}
               onChange={(e) => setBillNumber(e.target.value)}
             />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="ex-rate">GST rate charged</FieldLabel>
+            <NativeSelect
+              id="ex-rate"
+              className="w-full"
+              value={String(gstRate)}
+              onChange={(e) => setGstRate(Number(e.target.value))}
+            >
+              {[600, 800, 1200, 1600, 1700].map((r) => (
+                <NativeSelectOption key={r} value={r}>
+                  {r / 100}%
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="ex-kind">Expenditure</FieldLabel>
+            <NativeSelect
+              id="ex-kind"
+              className="w-full"
+              value={expenditure}
+              onChange={(e) => setExpenditure(e.target.value as "revenue" | "capital")}
+            >
+              <NativeSelectOption value="revenue">Revenue (running costs)</NativeSelectOption>
+              <NativeSelectOption value="capital">Capital (assets)</NativeSelectOption>
+            </NativeSelect>
           </Field>
           <div className="flex min-h-11 items-start gap-2 sm:col-span-2">
             <Checkbox

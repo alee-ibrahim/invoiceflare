@@ -106,7 +106,7 @@ function MiraPage() {
   if (!periods.includes(ret.period)) periods.push(ret.period)
   const daysLeft = daysBetween(info.today, ret.dueDate)
   const closed = ret.end < info.today
-  const base = `/b/${info.business.slug}/_export/gst/${ret.period}`
+  const base = `/b/${info.business.slug}/_export/mira/${ret.period}`
 
   return (
     <Page>
@@ -133,9 +133,9 @@ function MiraPage() {
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-            <Button nativeButton={false} render={<a href={`${base}/return.xlsx`} />}>
+            <Button nativeButton={false} render={<a href={`${base}/gst-return.xlsx`} />}>
               <FileSpreadsheetIcon />
-              Download XLSX
+              Return and statements
             </Button>
           </>
         }
@@ -282,10 +282,9 @@ function MiraPage() {
 
         <TabsContent value="sales" className="mt-4">
           <ScheduleCard
-            title="Sales schedule (output tax)"
-            description="Every tax invoice and credit note issued in the period, in MVR."
-            csv={`${base}/sales.csv`}
-            xlsx={`${base}/sales.xlsx`}
+            title="Output Tax Statement"
+            description="Tax invoices and credit notes of the period in MVR. The Excel file lists those to customers with a TIN (TaxInvoices) and totals the rest (OtherTransactions)."
+            xlsx={`${base}/output-tax-statement.xlsx`}
             head={["Date", "Number", "Customer", "TIN", "Value", "GST"]}
             rows={ret.sales.map((s) => [
               formatDay(s.date),
@@ -299,10 +298,9 @@ function MiraPage() {
         </TabsContent>
         <TabsContent value="purchases" className="mt-4">
           <ScheduleCard
-            title="Purchase schedule (input tax)"
-            description="Expenses in the period. Struck-through GST is not claimed."
-            csv={`${base}/purchases.csv`}
-            xlsx={`${base}/purchases.xlsx`}
+            title="Input Tax Statement"
+            description="Expenses of the period. Struck-through GST is not claimed and stays out of the statement (MIRA's version 25.1 template)."
+            xlsx={`${base}/input-tax-statement.xlsx`}
             head={["Date", "Bill", "Supplier", "TIN", "Total", "GST"]}
             rows={ret.purchases.map((p) => [
               formatDay(p.date),
@@ -395,14 +393,12 @@ function SummaryRow({ label, value, strong }: { label: string; value: number; st
 function ScheduleCard({
   title,
   description,
-  csv,
   xlsx,
   head,
   rows,
 }: {
   title: string
   description: string
-  csv: string
   xlsx: string
   head: Array<string>
   rows: Array<Array<React.ReactNode>>
@@ -413,13 +409,9 @@ function ScheduleCard({
         <CardTitle>{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
         <CardAction className="flex gap-2">
-          <Button variant="outline" size="sm" nativeButton={false} render={<a href={csv} />}>
-            <DownloadIcon />
-            CSV
-          </Button>
           <Button variant="outline" size="sm" nativeButton={false} render={<a href={xlsx} />}>
             <DownloadIcon />
-            XLSX
+            Excel
           </Button>
         </CardAction>
       </CardHeader>

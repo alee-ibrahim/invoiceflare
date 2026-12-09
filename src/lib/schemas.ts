@@ -167,6 +167,10 @@ export const expenseSchema = z.object({
   amount: moneySchema.refine((v) => v >= 0, "Enter the amount."),
   gst: moneySchema.refine((v) => v >= 0, "GST can't be negative."),
   gstClaimable: z.boolean().default(true),
+  /** The rate the supplier charged (basis points); default 8%. */
+  gstRate: rateBpSchema.optional(),
+  /** Input Tax Statement: revenue or capital expenditure; default revenue. */
+  expenditure: z.enum(["revenue", "capital"]).optional(),
   paymentMethod: z.enum(PAYMENT_METHODS).default("bank_transfer"),
 })
 export type ExpenseInput = z.infer<typeof expenseSchema>
@@ -272,6 +276,8 @@ export const businessSchema = z.object({
   emailFromAddress: z.union([z.literal(""), emailSchema]).default(""),
   emailReplyTo: z.union([z.literal(""), emailSchema]).default(""),
   remindersEnabled: z.boolean().default(true),
+  /** "Your Taxable Activity Number" on MIRA's statements (GST registration certificate). */
+  taxableActivityNumber: text(40).optional(),
   reminderDays: text(60).regex(/^\s*\d{1,3}(\s*,\s*\d{1,3})*\s*$|^$/, "Days, comma separated."),
 })
 export type BusinessInput = z.infer<typeof businessSchema>

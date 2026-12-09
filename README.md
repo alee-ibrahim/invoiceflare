@@ -27,22 +27,22 @@
 
 ## ✨ Features
 
-|                                |                                                                                                                                                                                     |
-| :----------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 🧾 **Tax invoices and quotes** | Line items with unit, quantity and rate; GST per document or per line, at 8%, 17%, zero-rated, exempt or out of scope. One click turns an accepted quote into an invoice.           |
-| 📄 **Clean PDFs**              | "TAX INVOICE", "QUOTATION", "CREDIT NOTE" and statements, drawn in the Worker. Supplier and customer TIN, GST breakdown by rate, MVR figures for USD documents, your bank accounts. |
-| 💵 **MVR and USD**             | Each document keeps its own exchange rate; balances, statements and returns use the MVR figures.                                                                                    |
-| 💳 **Payments and credits**    | Partial payments with method, bank and reference; credit notes against invoices; statuses (sent, partly paid, paid, overdue, void) follow the figures.                              |
-| 👥 **Customers**               | TIN, address, several contacts each ticked for invoices, quotes, statements or reminders. Balance, and a classic statement of account (date, bill no, amount, settled, balance).    |
-| 🧮 **Expenses**                | Supplier, category, input GST, and a receipt photo straight from the phone camera, kept in R2.                                                                                      |
-| 🔁 **Recurring**               | Invoices, quotes and expenses on a schedule (weekly to yearly): drafts, or issued and emailed. Overdue reminders and quote expiry, all from one daily cron.                         |
-| 🏛️ **MIRA GST**                | The period's return (MIRA 205 / 206 lines: supplies by type, output tax, input tax, net payable), filing deadline, sales and purchase schedules as CSV or XLSX, income-tax summary. |
-| 📊 **Reports**                 | Dashboard, profit and loss, receivables aging, sales by customer and by item, expenses by category, cash in and out.                                                                |
-| ✉️ **Email or link**           | Send with the PDF attached and a public link, through Cloudflare Email Service or Resend. Every send is logged on the document. Or just share the link.                             |
-| 📥 **Import**                  | Customers, invoices, quotes and payments from CSV or XLSX, checked row by row before anything is written.                                                                           |
-| 🏢 **Many businesses**         | One install, any number of businesses, each with its own members and roles, settings, TIN, numbering, bank accounts, email sender and MIRA returns. Each can have its own hostname. |
-| 🔐 **Roles and audit**         | Owner, accountant, staff, per business, enforced by the server on every call. Every change goes in the business's audit log.                                                        |
-| 📱 **Any screen**              | Phone to ultrawide, light, dark or system. Tables become cards when there isn't room; 44 px touch targets.                                                                          |
+|                                |                                                                                                                                                                                                                    |
+| :----------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🧾 **Tax invoices and quotes** | Line items with unit, quantity and rate; GST per document or per line, at 8%, 17%, zero-rated, exempt or out of scope. One click turns an accepted quote into an invoice.                                          |
+| 📄 **Clean PDFs**              | "TAX INVOICE", "QUOTATION", "CREDIT NOTE" and statements, drawn in the Worker. Supplier and customer TIN, GST breakdown by rate, MVR figures for USD documents, your bank accounts.                                |
+| 💵 **MVR and USD**             | Each document keeps its own exchange rate; balances, statements and returns use the MVR figures.                                                                                                                   |
+| 💳 **Payments and credits**    | Partial payments with method, bank and reference; credit notes against invoices; statuses (sent, partly paid, paid, overdue, void) follow the figures.                                                             |
+| 👥 **Customers**               | TIN, address, several contacts each ticked for invoices, quotes, statements or reminders. Balance, and a classic statement of account (date, bill no, amount, settled, balance).                                   |
+| 🧮 **Expenses**                | Supplier, category, input GST, and a receipt photo straight from the phone camera, kept in R2.                                                                                                                     |
+| 🔁 **Recurring**               | Invoices, quotes and expenses on a schedule (weekly to yearly): drafts, or issued and emailed. Overdue reminders and quote expiry, all from one daily cron.                                                        |
+| 🏛️ **MIRA GST**                | The period's return (MIRA 205 / 206 lines: supplies by type, output tax, input tax, net payable), filing deadline, and MIRA's Input and Output Tax Statements as Excel files in MIRA's layout, income-tax summary. |
+| 📊 **Reports**                 | Dashboard, profit and loss, receivables aging, sales by customer and by item, expenses by category, cash in and out.                                                                                               |
+| ✉️ **Email or link**           | Send with the PDF attached and a public link, through Cloudflare Email Service or Resend. Every send is logged on the document. Or just share the link.                                                            |
+| 📥 **Import**                  | Customers, invoices, quotes and payments from CSV or XLSX, checked row by row before anything is written.                                                                                                          |
+| 🏢 **Many businesses**         | One install, any number of businesses, each with its own members and roles, settings, TIN, numbering, bank accounts, email sender and MIRA returns. Each can have its own hostname.                                |
+| 🔐 **Roles and audit**         | Owner, accountant, staff, per business, enforced by the server on every call. Every change goes in the business's audit log.                                                                                       |
+| 📱 **Any screen**              | Phone to ultrawide, light, dark or system. Tables become cards when there isn't room; 44 px touch targets.                                                                                                         |
 
 <table>
   <tr>
@@ -236,7 +236,8 @@ The **MIRA GST** page shows the return for a taxable period (quarterly or monthl
 Settings): standard-rated supplies per rate, zero-rated, exempt, out of scope, output tax, input
 tax claimable from your expenses, and the net payable, with its due date (the 28th of the
 following month). Credit notes are netted in. Download the return and its sales and purchase
-schedules (customer or supplier TIN, invoice number, date, value, GST) as XLSX or CSV for
+statements as Excel files laid out as MIRA's templates (Input Tax Statement version 25.1, and the
+Output Tax Statement's TaxInvoices and OtherTransactions sheets) for
 MIRAconnect. An income-tax tab gives the year's revenue, expenses and profit.
 
 Rates (8% general, 17% tourism from 1 July 2025), deadlines, thresholds and tax invoice contents

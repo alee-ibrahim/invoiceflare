@@ -319,6 +319,11 @@ export async function cashFlow(s: Scope, from: string, to: string) {
 /* MIRA GST return */
 
 export interface SalesScheduleRow {
+  /** Value excluding GST by kind of supply, in MVR (negative for credit notes). */
+  standardMvr: number
+  zeroRatedMvr: number
+  exemptMvr: number
+  outOfScopeMvr: number
   date: string
   number: string
   kind: "invoice" | "credit_note"
@@ -332,6 +337,9 @@ export interface SalesScheduleRow {
 }
 
 export interface PurchaseScheduleRow {
+  /** The rate the supplier charged, in basis points. */
+  gstRate: number
+  expenditure: "revenue" | "capital"
   date: string
   vendor: string
   vendorTin: string
@@ -358,7 +366,7 @@ export async function gstReturn(s: Scope, period: PeriodId): Promise<GstReturn> 
   const [buckets, docs, expenses] = await db.batch([
     db
       .prepare(
-        `SELECT d.id, d.kind, d.exchange_rate AS fx, l.tax_category AS category, l.tax_rate AS rate,
+        `SELECT d.id AS doc_id, d.kind, d.exchange_rate AS fx, l.tax_category AS category, l.tax_rate AS rate,
           SUM(l.amount) AS taxable, SUM(l.tax) AS tax
          FROM document_lines l JOIN documents d ON d.id = l.document_id
          WHERE d.business_id = ? AND d.kind IN ('invoice', 'credit_note') AND d.${ISSUED} AND d.issue_date BETWEEN ? AND ?
@@ -367,7 +375,7 @@ export async function gstReturn(s: Scope, period: PeriodId): Promise<GstReturn> 
       .bind(s.bid, start, end),
     db
       .prepare(
-        `SELECT issue_date, number, kind, customer_name, customer_tin, currency, exchange_rate,
+        `SELECT id, issue_date, number, kind, customer_name, customer_tin, currency, exchange_rate,
           subtotal_mvr, tax_total_mvr, total_mvr
          FROM documents WHERE business_id = ? AND kind IN ('invoice', 'credit_note') AND ${ISSUED} AND issue_date BETWEEN ? AND ?
          ORDER BY issue_date, number`
@@ -375,13 +383,30 @@ export async function gstReturn(s: Scope, period: PeriodId): Promise<GstReturn> 
       .bind(s.bid, start, end),
     db
       .prepare(
-        `SELECT date, vendor, vendor_tin, bill_number, category, amount_mvr, gst_mvr, gst_claimable
+        `SELECT date, vendor, vendor_tin, bill_number, category, amount_mvr, gst_mvr, gst_claimable,
+          gst_rate, expenditure
          FROM expenses WHERE business_id = ? AND date BETWEEN ? AND ? ORDER BY date, created_at`
       )
       .bind(s.bid, start, end),
   ])
+  const bucketRows = buckets!.results as Array<{
+    doc_id: string
+    kind: "invoice" | "credit_note"
+    fx: number
+    category: TaxCategory
+    rate: number
+    taxable: number
+    tax: number
+  }>
+  // Each document's value by kind of supply, in MVR, for the Output Tax Statement.
+  const byDoc = new Map<string, Record<TaxCategory, number>>()
+  for (const b of bucketRows) {
+    const split = byDoc.get(b.doc_id) ?? { standard: 0, zero: 0, exempt: 0, out_of_scope: 0 }
+    split[b.category] += toMvr(b.taxable, b.fx)
+    byDoc.set(b.doc_id, split)
+  }
   const saleRows: Array<SaleRow> = (
-    buckets!.results as Array<{
+    bucketRows as Array<{
       kind: "invoice" | "credit_note"
       fx: number
       category: TaxCategory
@@ -405,6 +430,8 @@ export async function gstReturn(s: Scope, period: PeriodId): Promise<GstReturn> 
     amount_mvr: number
     gst_mvr: number
     gst_claimable: number
+    gst_rate: number
+    expenditure: "revenue" | "capital"
   }>
   const purchaseRows: Array<PurchaseRow> = expenseRows.map((e) => ({
     amountMvr: e.amount_mvr,
@@ -419,6 +446,7 @@ export async function gstReturn(s: Scope, period: PeriodId): Promise<GstReturn> 
     figures: gstReturnFigures(saleRows, purchaseRows),
     sales: (
       docs!.results as Array<{
+        id: string
         issue_date: string
         number: string
         kind: "invoice" | "credit_note"
@@ -432,7 +460,12 @@ export async function gstReturn(s: Scope, period: PeriodId): Promise<GstReturn> 
       }>
     ).map((d) => {
       const sign = d.kind === "credit_note" ? -1 : 1
+      const split = byDoc.get(d.id) ?? { standard: 0, zero: 0, exempt: 0, out_of_scope: 0 }
       return {
+        standardMvr: sign * split.standard,
+        zeroRatedMvr: sign * split.zero,
+        exemptMvr: sign * split.exempt,
+        outOfScopeMvr: sign * split.out_of_scope,
         date: d.issue_date,
         number: d.number,
         kind: d.kind,
@@ -454,6 +487,8 @@ export async function gstReturn(s: Scope, period: PeriodId): Promise<GstReturn> 
       totalMvr: e.amount_mvr,
       gstMvr: e.gst_mvr,
       claimable: e.gst_claimable === 1 && e.gst_mvr > 0,
+      gstRate: e.gst_rate,
+      expenditure: e.expenditure,
     })),
   }
 }

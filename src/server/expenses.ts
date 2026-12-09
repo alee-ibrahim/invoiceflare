@@ -22,6 +22,8 @@ export interface Expense {
   amountMvr: number
   gstMvr: number
   gstClaimable: boolean
+  gstRate: number
+  expenditure: "revenue" | "capital"
   paymentMethod: string
   hasReceipt: boolean
   receiptType: string | null
@@ -46,6 +48,8 @@ interface ExpenseRow {
   amount_mvr: number
   gst_mvr: number
   gst_claimable: number
+  gst_rate: number
+  expenditure: "revenue" | "capital"
   payment_method: string
   receipt_key: string | null
   receipt_type: string | null
@@ -70,6 +74,8 @@ const toExpense = (r: ExpenseRow): Expense => ({
   amountMvr: r.amount_mvr,
   gstMvr: r.gst_mvr,
   gstClaimable: r.gst_claimable === 1,
+  gstRate: r.gst_rate,
+  expenditure: r.expenditure,
   paymentMethod: r.payment_method,
   hasReceipt: r.receipt_key !== null,
   receiptType: r.receipt_type,
@@ -181,8 +187,8 @@ export async function createExpense(
       .prepare(
         `INSERT INTO expenses (id, business_id, date, vendor, vendor_tin, bill_number, category, description,
           currency, exchange_rate, amount, gst, amount_mvr, gst_mvr, gst_claimable, payment_method,
-          recurring_id, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          recurring_id, created_by, created_at, updated_at, gst_rate, expenditure)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
@@ -204,7 +210,9 @@ export async function createExpense(
         recurringId,
         by,
         t,
-        t
+        t,
+        input.gstRate ?? 800,
+        input.expenditure ?? "revenue"
       ),
     auditStatement(s, {
       actor: by,
@@ -231,7 +239,8 @@ export async function updateExpense(
       .prepare(
         `UPDATE expenses SET date = ?, vendor = ?, vendor_tin = ?, bill_number = ?, category = ?,
           description = ?, currency = ?, exchange_rate = ?, amount = ?, gst = ?, amount_mvr = ?,
-          gst_mvr = ?, gst_claimable = ?, payment_method = ?, updated_at = ? WHERE id = ?`
+          gst_mvr = ?, gst_claimable = ?, payment_method = ?, gst_rate = ?, expenditure = ?, updated_at = ?
+         WHERE id = ?`
       )
       .bind(
         input.date,
@@ -248,6 +257,8 @@ export async function updateExpense(
         toMvr(input.gst, input.exchangeRate),
         input.gstClaimable ? 1 : 0,
         input.paymentMethod,
+        input.gstRate ?? 800,
+        input.expenditure ?? "revenue",
         now(),
         id
       ),
