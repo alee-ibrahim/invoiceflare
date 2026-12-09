@@ -65,6 +65,9 @@ easy to break.
 - **Uploaded receipts are hostile**: served with a sandbox CSP and `nosniff`.
 - **Every write adds an audit row**, in the same `db.batch` where it can (`auditStatement`).
 - D1 migrations run before the new Worker deploys, so once deployed they must be additive.
+- The daily cron backs the database up to R2 (`src/server/backup.ts`) before it does anything
+  else; `scripts/restore.ts` turns a backup back into SQL. A new table needs a place in
+  `RESTORE_ORDER`.
 - Email goes through `src/server/email.ts` (Cloudflare Email Service binding or Resend) and
   every attempt is written to `email_log`.
 

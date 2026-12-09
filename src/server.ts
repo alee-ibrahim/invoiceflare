@@ -14,6 +14,7 @@
 import handler from "@tanstack/react-start/server-entry"
 import type { Identity } from "./server/auth"
 import { authenticate } from "./server/auth"
+import { backupDatabase } from "./server/backup"
 import { runDaily } from "./server/cron"
 import { AppError, errorResponse } from "./server/errors"
 import { crossSiteRefusal } from "./server/guards"
@@ -142,10 +143,17 @@ export default {
 
   scheduled(_controller, env, ctx) {
     ctx.waitUntil(
-      runDaily(env).then(
-        (report) => console.log("daily run", report),
-        (error: unknown) => console.error("daily run failed", error)
-      )
+      // The backup first, so it holds the database as it was before the day's changes.
+      backupDatabase(env.DB, env.FILES)
+        .then(
+          (result) => console.log("backup", result),
+          (error: unknown) => console.error("backup failed", error)
+        )
+        .then(() => runDaily(env))
+        .then(
+          (report) => console.log("daily run", report),
+          (error: unknown) => console.error("daily run failed", error)
+        )
     )
   },
 } satisfies ExportedHandler<Env>
