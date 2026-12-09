@@ -105,8 +105,8 @@ const columns = helper.columns([
 ])
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
   email: { card: "title" },
-  role: { className: "w-36" },
-  lastSeenAt: { className: "w-52" },
+  role: { card: "badge", className: "w-36" },
+  lastSeenAt: { card: "meta", cardLabel: "Last seen", className: "w-52" },
   actions: { className: "w-24", card: "actions" },
 }
 

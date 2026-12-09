@@ -82,12 +82,12 @@ const columns = helper.columns([
 ])
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
   name: { card: "title" },
-  kind: { className: "w-24" },
-  party: {},
-  frequency: { className: "w-36" },
-  nextDate: { className: "w-32" },
-  active: { className: "w-28" },
-  amount: { className: "w-40 text-right" },
+  active: { card: "badge", className: "w-28" },
+  kind: { card: "meta", className: "w-24" },
+  party: { card: "subtitle" },
+  frequency: { card: "meta", className: "w-36" },
+  nextDate: { card: "meta", cardLabel: "next", className: "w-32" },
+  amount: { card: "amount", className: "w-40 text-right" },
 }
 
 function RecurringPage() {

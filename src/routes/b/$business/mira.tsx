@@ -27,7 +27,7 @@ import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
 import { gstReturnFn, incomeTaxFn } from "@/functions"
 import { useAppInfo } from "@/hooks/use-app-info"
 import { daysBetween, formatDay } from "@/lib/dates"
-import { formatAmount, formatRate } from "@/lib/money"
+import { formatAmount, formatMoney, formatRate } from "@/lib/money"
 import {
   SECTOR_FORMS,
   companyIncomeTaxEstimate,
@@ -250,11 +250,11 @@ function MiraPage() {
                 strong
               />
               <p className="mt-4 text-xs text-muted-foreground">
-                Credit notes issued in the period are already netted into the lines above (value MVR{" "}
-                {formatAmount(f.creditNotesValue)}, GST MVR {formatAmount(f.creditNotesTax)}). GST
-                paid that is not claimable: MVR {formatAmount(f.inputTaxNotClaimed)}. Line numbers
-                here are this app's; match them to the boxes on the current {form.form} form when
-                you file on MIRAconnect.
+                Credit notes issued in the period are already netted into the lines above (value{" "}
+                {formatMoney(f.creditNotesValue, "MVR")}, GST {formatMoney(f.creditNotesTax, "MVR")}
+                ). GST paid that is not claimable: {formatMoney(f.inputTaxNotClaimed, "MVR")}. Line
+                numbers here are this app's; match them to the boxes on the current {form.form} form
+                when you file on MIRAconnect.
               </p>
             </CardContent>
           </Card>

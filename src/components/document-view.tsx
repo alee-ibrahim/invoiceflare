@@ -52,7 +52,7 @@ import {
 import { useAppInfo, useBusiness, useCan } from "@/hooks/use-app-info"
 import { useTimeZone } from "@/hooks/use-time-zone"
 import { formatDay } from "@/lib/dates"
-import { formatAmount, formatFx, formatQuantity, formatRate } from "@/lib/money"
+import { formatAmount, formatFx, formatMoney, formatQuantity, formatRate } from "@/lib/money"
 import { methodLabel } from "@/lib/schemas"
 import { KIND_LABELS } from "@/lib/status"
 import { TAX_CATEGORY_LABELS } from "@/lib/totals"
@@ -164,7 +164,7 @@ export function DocumentView({
             <StatusBadge status={doc.status} />
           </span>
         }
-        description={`${doc.customerName} · ${formatDay(doc.issueDate)} · ${doc.currency} ${formatAmount(doc.total)}`}
+        description={`${doc.customerName} · ${formatDay(doc.issueDate)} · ${formatMoney(doc.total, doc.currency)}`}
         actions={
           <>
             <Button
@@ -488,11 +488,11 @@ export function DocumentView({
                       </div>
                       <PaymentAttachmentsButton
                         count={p.attachmentCount}
-                        label={`${formatDay(p.date)} ${doc.currency} ${formatAmount(p.amount)}`}
+                        label={`${formatDay(p.date)} ${formatMoney(p.amount, doc.currency)}`}
                         onClick={() =>
                           setPaymentFiles({
                             id: p.id,
-                            label: `${doc.currency} ${formatAmount(p.amount)} on ${formatDay(p.date)} · ${methodLabel(p.method)}${p.reference ? ` · ${p.reference}` : ""}`,
+                            label: `${formatMoney(p.amount, doc.currency)} on ${formatDay(p.date)} · ${methodLabel(p.method)}${p.reference ? ` · ${p.reference}` : ""}`,
                           })
                         }
                       />
@@ -827,9 +827,9 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
           />
           {doc.currency !== "MVR" && (
             <div className="mt-1 rounded-md bg-muted/60 p-2 text-xs text-muted-foreground">
-              At {formatFx(doc.exchangeRate)} MVR per {doc.currency}: value MVR{" "}
-              {formatAmount(doc.subtotalMvr)}, GST MVR {formatAmount(doc.taxTotalMvr)}, total MVR{" "}
-              {formatAmount(doc.totalMvr)}.
+              At {formatFx(doc.exchangeRate)} MVR per {doc.currency}: value{" "}
+              {formatMoney(doc.subtotalMvr, "MVR")}, GST {formatMoney(doc.taxTotalMvr, "MVR")},
+              total {formatMoney(doc.totalMvr, "MVR")}.
             </div>
           )}
         </div>

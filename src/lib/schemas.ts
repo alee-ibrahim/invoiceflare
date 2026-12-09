@@ -100,8 +100,16 @@ export const KIND_PARAM = z.enum(["quote", "invoice", "credit_note"])
 
 export const documentsSearchSchema = z.object({
   q: z.string().trim().max(200).optional().catch(undefined),
+  /** A status, or "unpaid": issued invoices not yet settled (sent, partly paid, overdue). */
   status: z
-    .enum([...new Set([...QUOTE_STATUSES, ...INVOICE_STATUSES, ...CREDIT_NOTE_STATUSES])])
+    .enum([
+      ...new Set([
+        ...QUOTE_STATUSES,
+        ...INVOICE_STATUSES,
+        ...CREDIT_NOTE_STATUSES,
+        "unpaid" as const,
+      ]),
+    ])
     .optional()
     .catch(undefined),
   customer: idSchema.optional().catch(undefined),

@@ -220,7 +220,9 @@ export async function listDocuments(
   const db = s.db
   const where = ["business_id = ?", "kind = ?"]
   const args: Array<unknown> = [s.bid, kind]
-  if (search.status) {
+  if (search.status === "unpaid") {
+    where.push("status IN ('sent', 'partial', 'overdue')")
+  } else if (search.status) {
     where.push("status = ?")
     args.push(search.status)
   }

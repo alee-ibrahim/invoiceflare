@@ -1,5 +1,5 @@
 /** Payments against invoices. Each one updates the invoice's paid figure and status. */
-import { formatAmount, toMvr } from "@/lib/money"
+import { formatMoney, toMvr } from "@/lib/money"
 import type { PaymentInput } from "@/lib/schemas"
 import { attachmentsCleanup, deleteObjects } from "./attachments"
 import { auditStatement } from "./audit"
@@ -109,7 +109,7 @@ export async function recordPayment(
   const balance = invoice.total - invoice.paid - invoice.credited
   if (input.amount > balance) {
     throw invalid(
-      `That is more than the ${invoice.currency} ${formatAmount(balance)} still owed on ${invoice.number}.`
+      `That is more than the ${formatMoney(balance, invoice.currency)} still owed on ${invoice.number}.`
     )
   }
   const id = newId()
@@ -139,7 +139,7 @@ export async function recordPayment(
       action: "payment.create",
       entity: "invoice",
       entityId: invoice.id,
-      summary: `Recorded ${invoice.currency} ${formatAmount(input.amount)} against ${invoice.number}${input.reference ? ` (ref ${input.reference})` : ""}`,
+      summary: `Recorded ${formatMoney(input.amount, invoice.currency)} against ${invoice.number}${input.reference ? ` (ref ${input.reference})` : ""}`,
     }),
   ])
   await refreshInvoice(s, invoice.id, today)
@@ -170,7 +170,7 @@ export async function deletePayment(
       action: "payment.delete",
       entity: "invoice",
       entityId: row.invoice_id,
-      summary: `Removed a ${row.currency} ${formatAmount(row.amount)} payment from ${row.invoice_number}`,
+      summary: `Removed a ${formatMoney(row.amount, row.currency)} payment from ${row.invoice_number}`,
     }),
   ])
   if (bucket) await deleteObjects(bucket, files.keys)
