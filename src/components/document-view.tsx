@@ -202,6 +202,20 @@ export function DocumentView({
                     <FileOutputIcon />
                     Open PDF
                   </DropdownMenuItem>
+                  {doc.originalName && (
+                    <DropdownMenuItem
+                      render={
+                        <a
+                          href={`/b/${business}/_original/${doc.id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        />
+                      }
+                    >
+                      <FileOutputIcon />
+                      Original file
+                    </DropdownMenuItem>
+                  )}
                   {!isDraft && doc.status !== "void" && (
                     <DropdownMenuItem onClick={() => void copyLink()}>
                       <LinkIcon />

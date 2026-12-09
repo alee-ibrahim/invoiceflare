@@ -10,7 +10,7 @@ import { isValidDate } from "@/lib/dates"
 import { toXlsx } from "@/lib/sheets"
 import { getBusiness, setLogo } from "./business"
 import { customerStatement } from "./customers"
-import { getDocument } from "./documents"
+import { getDocument, getDocumentRow } from "./documents"
 import { AppError, errorResponse, invalid, notFound } from "./errors"
 import { attachReceipt, getExpenseRow } from "./expenses"
 import { inputTaxStatement, outputTaxStatement, returnSummary } from "./mira-statements"
@@ -27,24 +27,32 @@ function need(actor: Actor, permission: Permission) {
   if (!can(actor.role, permission)) throw forbidden()
 }
 
+/**
+ * A file download. Uploaded files get a sandboxing CSP, so one can never run
+ * script as the app; a PDF is the exception (`sandbox: false`), as browsers
+ * won't show a sandboxed PDF inline, and it is only ever served as a PDF.
+ */
 function fileResponse(
   body: BodyInit | Uint8Array,
   type: string,
   filename: string,
-  download: boolean
+  download: boolean,
+  options: { sandbox?: boolean } = {}
 ) {
   const safe = filename.replace(/[^A-Za-z0-9._-]+/g, "-")
-  return new Response(body as BodyInit, {
-    headers: {
-      "Content-Type": type,
-      "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${safe}"`,
-      "Cache-Control": "private, no-store",
-      // Receipts are uploaded files: never let one run script as the app.
-      "Content-Security-Policy":
-        "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'",
-      "X-Content-Type-Options": "nosniff",
-    },
-  })
+  const pdf = type === "application/pdf"
+  const sandbox = options.sandbox ?? true
+  const headers: Record<string, string> = {
+    "Content-Type": type,
+    "Content-Disposition": `${download || (!sandbox && !pdf) ? "attachment" : "inline"}; filename="${safe}"`,
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  }
+  if (sandbox || !pdf) {
+    headers["Content-Security-Policy"] =
+      "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'"
+  }
+  return new Response(body as BodyInit, { headers })
 }
 
 async function readUpload(request: Request): Promise<File> {
@@ -81,7 +89,9 @@ export async function handleConsoleRoute(
       const doc = await getDocument(s, m[1]!)
       const business = await getBusiness(s)
       const pdf = await renderDocumentPdf(env, doc, business)
-      return fileResponse(pdf, "application/pdf", pdfFilename(business, doc), download)
+      return fileResponse(pdf, "application/pdf", pdfFilename(business, doc), download, {
+        sandbox: false,
+      })
     }
 
     m = new RegExp(`^/_statement/${ID}$`).exec(path)
@@ -98,7 +108,23 @@ export async function handleConsoleRoute(
         pdf,
         "application/pdf",
         `statement-${statement.customer.name}-${to}.pdf`,
-        download
+        download,
+        { sandbox: false }
+      )
+    }
+
+    m = new RegExp(`^/_original/${ID}$`).exec(path)
+    if (m && get) {
+      need(actor, "app.read")
+      const row = await getDocumentRow(s, m[1]!)
+      const object = row.original_key ? await env.FILES.get(row.original_key) : null
+      if (!object) throw notFound("The original file")
+      return fileResponse(
+        object.body,
+        object.httpMetadata?.contentType ?? "application/pdf",
+        row.original_name ?? "original.pdf",
+        download,
+        { sandbox: false }
       )
     }
 

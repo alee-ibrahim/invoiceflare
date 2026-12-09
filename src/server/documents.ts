@@ -98,6 +98,8 @@ export interface DocumentDetail extends DocumentSummary {
   payments: Array<PaymentRecord>
   emails: Array<EmailRecord>
   shareToken: string | null
+  /** The file it was imported from, if any. */
+  originalName: string | null
   recurringId: string | null
   issuedAt: number | null
   sentAt: number | null
@@ -137,6 +139,8 @@ export interface DocumentRow {
   credited_invoice_id: string | null
   recurring_id: string | null
   share_token: string | null
+  original_key: string | null
+  original_name: string | null
   issued_at: number | null
   sent_at: number | null
   voided_at: number | null
@@ -345,6 +349,7 @@ export async function getDocument(s: Scope, id: string): Promise<DocumentDetail>
       sentBy: e.sent_by,
     })),
     shareToken: row.share_token,
+    originalName: row.original_key ? (row.original_name ?? "original.pdf") : null,
     recurringId: row.recurring_id,
     issuedAt: row.issued_at,
     sentAt: row.sent_at,
