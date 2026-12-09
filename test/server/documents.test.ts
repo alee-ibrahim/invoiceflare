@@ -367,6 +367,25 @@ describe("customers, reports and sharing", () => {
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe("%PDF-")
   })
 
+  it("keeps internal notes apart from the printed notes", async () => {
+    const c = await customer()
+    const id = await createDocument(
+      s,
+      "invoice",
+      input(c, { notes: "Delivered by dhoni.", internalNotes: "Imported from old.pdf" }),
+      BY
+    )
+    expect(await getDocument(s, id)).toMatchObject({
+      notes: "Delivered by dhoni.",
+      internalNotes: "Imported from old.pdf",
+    })
+    // An update without them leaves them alone; an empty one clears them.
+    await updateDocument(s, id, input(c, { notes: "Delivered by dhoni." }), BY)
+    expect((await getDocument(s, id)).internalNotes).toBe("Imported from old.pdf")
+    await updateDocument(s, id, input(c, { internalNotes: "" }), BY)
+    expect((await getDocument(s, id)).internalNotes).toBe("")
+  })
+
   it("draws a tax invoice PDF", async () => {
     const c = await customer("Lagoon Traders → ދިވެހި")
     const id = await createDocument(s, "invoice", input(c), BY)
