@@ -164,10 +164,16 @@
     [data-slot="sidebar-trigger"],
     [data-slot="dropdown-menu-item"],
     [data-slot="tabs-trigger"],
+    [data-slot="toggle"],
+    [data-slot="dropdown-menu-trigger"],
+    [data-slot="popover-trigger"],
+    [data-slot="dialog-trigger"],
+    [data-slot="toggle-group-item"],
     [data-slot="pagination-link"] {
       min-height: 44px;
     }
     [data-slot="button"]:has(> svg:only-child),
+    [data-slot$="-trigger"]:has(> svg:only-child),
     [data-slot="sidebar-trigger"] {
       min-width: 44px;
     }
