@@ -15,6 +15,7 @@ import { createCustomerFn, updateCustomerFn } from "@/functions"
 import type { ContactInput } from "@/lib/schemas"
 import { customerSchema } from "@/lib/schemas"
 import type { CustomerDetail } from "@/server/customers"
+import { useBusiness } from "@/hooks/use-app-info"
 
 type ContactState = ContactInput & { key: string }
 
@@ -29,6 +30,7 @@ const FLAGS = [
 ] as const
 
 export function CustomerForm({ existing, back }: { existing?: CustomerDetail; back?: string }) {
+  const business = useBusiness()
   const navigate = useNavigate()
   const router = useRouter()
   const [name, setName] = React.useState(existing?.name ?? "")
@@ -71,13 +73,23 @@ export function CustomerForm({ existing, back }: { existing?: CustomerDetail; ba
     setSaving(true)
     try {
       let id = existing?.id
-      if (id) await updateCustomerFn({ data: { id, customer: parsed.data } })
-      else id = await createCustomerFn({ data: parsed.data })
+      if (id) await updateCustomerFn({ data: { business, id, customer: parsed.data } })
+      else id = await createCustomerFn({ data: { business, customer: parsed.data } })
       toast.success(existing ? "Customer saved" : "Customer added")
       await router.invalidate()
-      if (back === "invoice") void navigate({ to: "/invoices/new", search: { customer: id } })
-      else if (back === "quote") void navigate({ to: "/quotes/new", search: { customer: id } })
-      else void navigate({ to: "/customers/$id", params: { id } })
+      if (back === "invoice")
+        void navigate({
+          from: "/b/$business",
+          to: "/b/$business/invoices/new",
+          search: { customer: id },
+        })
+      else if (back === "quote")
+        void navigate({
+          from: "/b/$business",
+          to: "/b/$business/quotes/new",
+          search: { customer: id },
+        })
+      else void navigate({ from: "/b/$business", to: "/b/$business/customers/$id", params: { id } })
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save.")
     } finally {

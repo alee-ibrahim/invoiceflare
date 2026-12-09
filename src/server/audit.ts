@@ -1,4 +1,7 @@
-/** Who changed what. Every write in the app adds a row here, in the same batch where it can. */
+/**
+ * Who changed what. Every write in the app adds a row here, in the same batch
+ * where it can. Rows belong to a business, or (bid null) to the install.
+ */
 import { now, pageOf } from "./db"
 import type { Page } from "./db"
 
@@ -22,13 +25,20 @@ export interface AuditInput {
   details?: unknown
 }
 
-export function auditStatement(db: D1Database, entry: AuditInput): D1PreparedStatement {
-  return db
+/** A business's log (bid), or the install's own (bid null). */
+export interface AuditScope {
+  db: D1Database
+  bid: string | null
+}
+
+export function auditStatement(s: AuditScope, entry: AuditInput): D1PreparedStatement {
+  return s.db
     .prepare(
-      `INSERT INTO audit_log (at, actor, action, entity, entity_id, summary, details)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO audit_log (business_id, at, actor, action, entity, entity_id, summary, details)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
+      s.bid,
       now(),
       entry.actor,
       entry.action,
@@ -39,8 +49,8 @@ export function auditStatement(db: D1Database, entry: AuditInput): D1PreparedSta
     )
 }
 
-export async function audit(db: D1Database, entry: AuditInput): Promise<void> {
-  await auditStatement(db, entry).run()
+export async function audit(s: AuditScope, entry: AuditInput): Promise<void> {
+  await auditStatement(s, entry).run()
 }
 
 interface AuditRow {
@@ -65,13 +75,14 @@ const toEntry = (r: AuditRow): AuditEntry => ({
   details: r.details,
 })
 
+/** One business's log, or the install's (bid null). */
 export async function listAudit(
-  db: D1Database,
+  s: AuditScope,
   opts: { page: number; entity?: string; entityId?: string; size?: number }
 ): Promise<Page<AuditEntry>> {
   const size = opts.size ?? 50
-  const where: Array<string> = []
-  const args: Array<unknown> = []
+  const where: Array<string> = [s.bid === null ? "business_id IS NULL" : "business_id = ?"]
+  const args: Array<unknown> = s.bid === null ? [] : [s.bid]
   if (opts.entity) {
     where.push("entity = ?")
     args.push(opts.entity)
@@ -80,10 +91,10 @@ export async function listAudit(
     where.push("entity_id = ?")
     args.push(opts.entityId)
   }
-  const clause = where.length ? `WHERE ${where.join(" AND ")}` : ""
-  const [count, rows] = await db.batch([
-    db.prepare(`SELECT COUNT(*) AS n FROM audit_log ${clause}`).bind(...args),
-    db
+  const clause = `WHERE ${where.join(" AND ")}`
+  const [count, rows] = await s.db.batch([
+    s.db.prepare(`SELECT COUNT(*) AS n FROM audit_log ${clause}`).bind(...args),
+    s.db
       .prepare(`SELECT * FROM audit_log ${clause} ORDER BY at DESC, id DESC LIMIT ? OFFSET ?`)
       .bind(...args, size, (opts.page - 1) * size),
   ])

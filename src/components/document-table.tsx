@@ -15,27 +15,28 @@ import type { DocumentSummary } from "@/server/documents"
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, DocumentSummary>()
 
-export const KIND_PATHS: Record<DocumentKind, "/invoices" | "/quotes" | "/credit-notes"> = {
-  invoice: "/invoices",
-  quote: "/quotes",
-  credit_note: "/credit-notes",
-}
+export const KIND_PATHS = {
+  invoice: "/b/$business/invoices",
+  quote: "/b/$business/quotes",
+  credit_note: "/b/$business/credit-notes",
+} as const
 
 export const DETAIL_PATHS = {
-  invoice: "/invoices/$id",
-  quote: "/quotes/$id",
-  credit_note: "/credit-notes/$id",
+  invoice: "/b/$business/invoices/$id",
+  quote: "/b/$business/quotes/$id",
+  credit_note: "/b/$business/credit-notes/$id",
 } as const
 
 export const EDIT_PATHS = {
-  invoice: "/invoices/$id/edit",
-  quote: "/quotes/$id/edit",
-  credit_note: "/credit-notes/$id/edit",
+  invoice: "/b/$business/invoices/$id/edit",
+  quote: "/b/$business/quotes/$id/edit",
+  credit_note: "/b/$business/credit-notes/$id/edit",
 } as const
 
 export function DocumentLink({ doc }: { doc: Pick<DocumentSummary, "id" | "kind" | "number"> }) {
   return (
     <Link
+      from="/b/$business"
       to={DETAIL_PATHS[doc.kind]}
       params={{ id: doc.id }}
       className="block truncate font-medium underline-offset-4 hover:underline"
@@ -55,7 +56,8 @@ function columnsFor(kind: DocumentKind, compact: boolean) {
       header: "Customer",
       cell: (info) => (
         <Link
-          to="/customers/$id"
+          from="/b/$business"
+          to="/b/$business/customers/$id"
           params={{ id: info.row.original.customerId }}
           className="truncate underline-offset-4 hover:underline"
           title={info.getValue()}

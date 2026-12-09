@@ -2,8 +2,9 @@
 import { formatAmount, toMvr } from "@/lib/money"
 import type { ExpenseInput, ExpensesSearch } from "@/lib/schemas"
 import { auditStatement } from "./audit"
+import { filePrefix } from "./business"
 import { likePattern, newId, now, pageOf } from "./db"
-import type { Page } from "./db"
+import type { Page, Scope } from "./db"
 import { AppError, invalid, notFound } from "./errors"
 
 export interface Expense {
@@ -84,12 +85,13 @@ export interface ExpensePage extends Page<Expense> {
 }
 
 export async function listExpenses(
-  db: D1Database,
+  s: Scope,
   search: ExpensesSearch,
   size = 25
 ): Promise<ExpensePage> {
-  const where: Array<string> = []
-  const args: Array<unknown> = []
+  const db = s.db
+  const where: Array<string> = ["business_id = ?"]
+  const args: Array<unknown> = [s.bid]
   if (search.q) {
     where.push(
       "(vendor LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' OR bill_number LIKE ? ESCAPE '\\')"
@@ -131,20 +133,28 @@ export async function listExpenses(
   }
 }
 
-export async function getExpenseRow(db: D1Database, id: string): Promise<ExpenseRow> {
-  const row = await db.prepare("SELECT * FROM expenses WHERE id = ?").bind(id).first<ExpenseRow>()
+export async function getExpenseRow(s: Scope, id: string): Promise<ExpenseRow> {
+  const db = s.db
+  const row = await db
+    .prepare("SELECT * FROM expenses WHERE id = ? AND business_id = ?")
+    .bind(id, s.bid)
+    .first<ExpenseRow>()
   if (!row) throw notFound("That expense")
   return row
 }
 
-export async function getExpense(db: D1Database, id: string): Promise<Expense> {
-  return toExpense(await getExpenseRow(db, id))
+export async function getExpense(s: Scope, id: string): Promise<Expense> {
+  return toExpense(await getExpenseRow(s, id))
 }
 
 /** Categories in use, most used first, for the picker beside the standard list. */
-export async function expenseCategories(db: D1Database): Promise<Array<string>> {
+export async function expenseCategories(s: Scope): Promise<Array<string>> {
+  const db = s.db
   const { results } = await db
-    .prepare("SELECT category FROM expenses GROUP BY category ORDER BY COUNT(*) DESC LIMIT 50")
+    .prepare(
+      "SELECT category FROM expenses WHERE business_id = ? GROUP BY category ORDER BY COUNT(*) DESC LIMIT 50"
+    )
+    .bind(s.bid)
     .all<{ category: string }>()
   return results.map((r) => r.category)
 }
@@ -157,24 +167,26 @@ function check(input: ExpenseInput) {
 }
 
 export async function createExpense(
-  db: D1Database,
+  s: Scope,
   input: ExpenseInput,
   by: string,
   recurringId: string | null = null
 ): Promise<string> {
+  const db = s.db
   check(input)
   const id = newId()
   const t = now()
   await db.batch([
     db
       .prepare(
-        `INSERT INTO expenses (id, date, vendor, vendor_tin, bill_number, category, description,
+        `INSERT INTO expenses (id, business_id, date, vendor, vendor_tin, bill_number, category, description,
           currency, exchange_rate, amount, gst, amount_mvr, gst_mvr, gst_claimable, payment_method,
           recurring_id, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
+        s.bid,
         input.date,
         input.vendor,
         input.vendorTin,
@@ -194,7 +206,7 @@ export async function createExpense(
         t,
         t
       ),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: "expense.create",
       entity: "expense",
@@ -206,13 +218,14 @@ export async function createExpense(
 }
 
 export async function updateExpense(
-  db: D1Database,
+  s: Scope,
   id: string,
   input: ExpenseInput,
   by: string
 ): Promise<void> {
+  const db = s.db
   check(input)
-  const before = await getExpenseRow(db, id)
+  const before = await getExpenseRow(s, id)
   await db.batch([
     db
       .prepare(
@@ -238,7 +251,7 @@ export async function updateExpense(
         now(),
         id
       ),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: "expense.update",
       entity: "expense",
@@ -249,15 +262,16 @@ export async function updateExpense(
 }
 
 export async function deleteExpense(
-  db: D1Database,
+  s: Scope,
   bucket: R2Bucket,
   id: string,
   by: string
 ): Promise<void> {
-  const row = await getExpenseRow(db, id)
+  const db = s.db
+  const row = await getExpenseRow(s, id)
   await db.batch([
     db.prepare("DELETE FROM expenses WHERE id = ?").bind(id),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: "expense.delete",
       entity: "expense",
@@ -278,12 +292,13 @@ export const RECEIPT_TYPES = [
 export const MAX_RECEIPT_BYTES = 15 * 1024 * 1024
 
 export async function attachReceipt(
-  db: D1Database,
+  s: Scope,
   bucket: R2Bucket,
   id: string,
   file: File,
   by: string
 ): Promise<void> {
+  const db = s.db
   if (!RECEIPT_TYPES.includes(file.type)) {
     throw new AppError(
       415,
@@ -292,8 +307,8 @@ export async function attachReceipt(
     )
   }
   if (file.size > MAX_RECEIPT_BYTES) throw invalid("Receipts are limited to 15 MB.")
-  const row = await getExpenseRow(db, id)
-  const key = `receipts/${id}/${crypto.randomUUID()}`
+  const row = await getExpenseRow(s, id)
+  const key = `${filePrefix(s.bid)}receipts/${id}/${crypto.randomUUID()}`
   await bucket.put(key, await file.arrayBuffer(), { httpMetadata: { contentType: file.type } })
   const name = file.name.slice(0, 200) || "receipt"
   await db.batch([
@@ -302,7 +317,7 @@ export async function attachReceipt(
         "UPDATE expenses SET receipt_key = ?, receipt_type = ?, receipt_name = ?, updated_at = ? WHERE id = ?"
       )
       .bind(key, file.type, name, now(), id),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: "expense.receipt",
       entity: "expense",
@@ -313,8 +328,9 @@ export async function attachReceipt(
   if (row.receipt_key) await bucket.delete(row.receipt_key)
 }
 
-export async function removeReceipt(db: D1Database, bucket: R2Bucket, id: string, by: string) {
-  const row = await getExpenseRow(db, id)
+export async function removeReceipt(s: Scope, bucket: R2Bucket, id: string, by: string) {
+  const db = s.db
+  const row = await getExpenseRow(s, id)
   if (!row.receipt_key) return
   await db.batch([
     db
@@ -322,7 +338,7 @@ export async function removeReceipt(db: D1Database, bucket: R2Bucket, id: string
         "UPDATE expenses SET receipt_key = NULL, receipt_type = NULL, receipt_name = NULL, updated_at = ? WHERE id = ?"
       )
       .bind(now(), id),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: "expense.receipt_remove",
       entity: "expense",

@@ -20,13 +20,19 @@ export function isPublicPath(pathname: string): boolean {
   return pathname.startsWith("/s/")
 }
 
-export async function handlePublic(request: Request, env: AppEnv): Promise<Response> {
+/** `hostBid`: on a business's own hostname, only that business's documents are served. */
+export async function handlePublic(
+  request: Request,
+  env: AppEnv,
+  hostBid: string | null
+): Promise<Response> {
   const url = new URL(request.url)
   const match = TOKEN.exec(url.pathname)
   if (!match || (request.method !== "GET" && request.method !== "HEAD")) {
     return htmlPage("Not found", "<h1>Not found</h1><p>This link is not valid.</p>", 404)
   }
-  const row = await documentByToken(env.DB, match[1]!)
+  const found = await documentByToken(env.DB, match[1]!)
+  const row = found && (!hostBid || found.business_id === hostBid) ? found : null
   if (!row) {
     return htmlPage(
       "Link not available",
@@ -34,8 +40,10 @@ export async function handlePublic(request: Request, env: AppEnv): Promise<Respo
       404
     )
   }
-  const doc = await getDocument(env.DB, row.id)
-  const business = await getBusiness(env.DB)
+  // The token found the document; its own business is the scope from here on.
+  const scope = { db: env.DB, bid: row.business_id }
+  const doc = await getDocument(scope, row.id)
+  const business = await getBusiness(scope)
 
   if (match[2]) {
     const pdf = await renderDocumentPdf(env, doc, business)

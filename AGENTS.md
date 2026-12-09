@@ -33,15 +33,31 @@ easy to break.
 - MIRA rules (rates, periods, deadlines) live in `src/lib/mira.ts` with their sources in
   docs/mira.md. Change both together.
 
+## Businesses
+
+- **One install, many businesses.** Every business-owned table has `business_id`. Server modules
+  take a `Scope` (`{ db, bid }`) and every query filters by it; records are looked up by id
+  _and_ business, so another business's id is simply "not found". Never write a query on a
+  business table without `business_id`.
+- The business comes from the URL (`/b/<slug>/...`) and reaches the server as the slug in each
+  server function's input; `secure()` turns it into a membership check and a `Scope`. Never
+  take a business id from the client.
+- A business's own hostname (`<slug>.BASE_DOMAIN` or a verified `business_domains` row) serves
+  that business only: `src/server/hosts.ts`, enforced in `src/server.ts` and `secure()`.
+- Admins (users.is_admin) manage businesses (`secureInstall`), but see a business's data only
+  through a membership.
+
 ## Server rules
 
-- **Every server function goes through `secure(context, permission, …)`** in
-  `src/functions/core.ts`, with a permission from `src/lib/roles.ts`. test/server/roles.test.ts
-  fails if one doesn't. Non-function routes (`/_pdf`, `/_receipt`, `/_logo`, `/_statement`,
-  `/_export`) check their own permission in `src/server/routes.ts`.
-- **Access authenticates; the users table authorizes.** `src/server/auth.ts` verifies the Access
-  JWT (fail closed); `resolveActor` in `src/server/users.ts` maps the email to a role. The first
-  person in (or `OWNER_EMAIL`) becomes the owner; nobody else gets in until an owner adds them.
+- **Every server function goes through `secure(context, business, permission, …)`** (or
+  `secureInstall` for install-level calls) in `src/functions/core.ts`, with a permission from
+  `src/lib/roles.ts`. test/server/roles.test.ts
+  fails if one doesn't. Non-function routes (`/b/<slug>/_pdf`, `_receipt`, `_logo`, `_statement`,
+  `_export`) check membership and their own permission in `src/server/routes.ts`.
+- **Access authenticates; memberships authorize.** `src/server/auth.ts` verifies the Access
+  JWT (fail closed; per-hostname team and AUD for businesses' own domains); `resolvePerson` and
+  `resolveActor` in `src/server/users.ts` find the person and their role in the business. The
+  first person in (or `OWNER_EMAIL`) becomes an admin; nobody else gets in until added.
 - `src/server.ts` refuses cross-site requests on its own (`Origin`, `Sec-Fetch-Site`, and the
   `x-tsr-serverfn` header). Keep that, whatever the framework does.
 - **Public links** (`/s/<token>`) are the only unauthenticated paths: 32-character random
@@ -67,8 +83,8 @@ easy to break.
 
 ## Local development
 
-`cp .dev.vars.sample .dev.vars`, `pnpm db:migrate:local`, `pnpm db:seed:local` (a fictional
-business), `pnpm dev`. `DEV_ACCESS_EMAIL` stands in for Access on localhost only. Never commit
+`cp .dev.vars.sample .dev.vars`, `pnpm db:migrate:local`, `pnpm db:seed:local` (two fictional
+businesses), `pnpm dev`. http://palm.localhost:3000 tries a business hostname. `DEV_ACCESS_EMAIL` stands in for Access on localhost only. Never commit
 real customer data: seed and test data must be made up.
 
 <!--VITE PLUS START-->

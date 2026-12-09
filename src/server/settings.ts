@@ -15,6 +15,8 @@ export const SETTING_NAMES = [
   "ACCESS_TEAM",
   "ACCESS_AUD",
   "OWNER_EMAIL",
+  "BASE_DOMAIN",
+  "FALLBACK_ORIGIN",
 ] as const
 
 export type SettingName = (typeof SETTING_NAMES)[number]
@@ -49,7 +51,11 @@ const DESCRIPTIONS: Record<SettingName, string> = {
   ACCESS_AUD:
     "the <b>Application Audience (AUD) tag</b> of the Access application in front of <code>CONSOLE_HOST</code>.",
   OWNER_EMAIL:
-    "optional: the email that becomes the owner on first sign-in. Without it, the first person through Access does.",
+    "optional: the email that becomes an admin on first sign-in. Without it, the first person through Access does.",
+  BASE_DOMAIN:
+    "optional: a domain whose subdomains are businesses, e.g. <code>bills.example.com</code> for <code>palm.bills.example.com</code>.",
+  FALLBACK_ORIGIN:
+    "optional: the Cloudflare for SaaS fallback origin that customers' own domains point a CNAME at.",
 }
 
 /**

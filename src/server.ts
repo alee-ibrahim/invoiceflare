@@ -22,12 +22,17 @@ import { handlePublic, isPublicPath } from "./server/public"
 import { handleConsoleRoute } from "./server/routes"
 import type { AppEnv } from "./server/send"
 import { missingSettings, setting, setupPage } from "./server/settings"
-import type { Actor } from "./server/users"
-import { resolveActor } from "./server/users"
+import { businessBySlug } from "./server/business"
+import type { HostMatch } from "./server/hosts"
+import { assertHostBusiness, resolveHost } from "./server/hosts"
+import type { Person } from "./server/users"
+import { resolveActor, resolvePerson } from "./server/users"
 
 export interface RequestContext {
   identity: Identity
-  actor: Actor
+  person: Person
+  /** On a business's own hostname: that business, and no other. */
+  hostBid: string | null
 }
 
 declare module "@tanstack/react-router" {
@@ -50,17 +55,23 @@ function withHeaders(response: Response, headers: Record<string, string>): Respo
   return out
 }
 
-async function handleConsole(request: Request, env: AppEnv): Promise<Response> {
+async function handleConsole(request: Request, env: AppEnv, host: HostMatch): Promise<Response> {
   const url = new URL(request.url)
+  const hostBusiness = host.kind === "business" ? host : null
 
   const refusal = crossSiteRefusal(request, url)
   if (refusal) return refusal
 
   let identity: Identity
-  let actor: Actor
+  let person: Person
   try {
-    identity = await authenticate(request, env)
-    actor = await resolveActor(env.DB, identity.email, setting(env, "OWNER_EMAIL"))
+    identity = await authenticate(
+      request,
+      env,
+      undefined,
+      hostBusiness ? { team: hostBusiness.accessTeam, aud: hostBusiness.accessAud } : undefined
+    )
+    person = await resolvePerson(env.DB, identity.email, setting(env, "OWNER_EMAIL"))
   } catch (error) {
     // A fresh deploy before Access is set up: say what to set, not a bare error.
     if (error instanceof AppError && error.code === "MISCONFIGURED") {
@@ -77,13 +88,35 @@ async function handleConsole(request: Request, env: AppEnv): Promise<Response> {
     return errorResponse(error)
   }
 
-  const routed = await handleConsoleRoute(request, env, actor)
-  if (routed) return routed
+  if (hostBusiness) {
+    // A business's own hostname shows that business: / goes to it, and other
+    // businesses' pages are not served here at all.
+    if (url.pathname === "/") return Response.redirect(new URL(`/b/${hostBusiness.slug}`, url), 302)
+    const other = /^\/b\/([a-z0-9-]{1,40})(?:\/|$)/.exec(url.pathname)
+    if (other && other[1] !== hostBusiness.slug) return new Response("Not found", { status: 404 })
+  }
+
+  // Files and exports of one business: /b/<slug>/_pdf/<id> and the like.
+  const fileRoute = /^\/b\/([a-z0-9-]{1,40})(\/_(?!serverFn\/).*)$/.exec(url.pathname)
+  if (fileRoute) {
+    try {
+      const business = await businessBySlug(env.DB, fileRoute[1]!)
+      if (!business) return new Response("Not found", { status: 404 })
+      assertHostBusiness(hostBusiness?.bid, business.id)
+      const actor = await resolveActor(env.DB, person, business.id)
+      const routed = await handleConsoleRoute(request, env, actor, fileRoute[2]!)
+      if (routed) return routed
+    } catch (error) {
+      return errorResponse(error)
+    }
+  }
 
   // tsc types `context` from the Register augmentation above. Vite+'s type
   // checker resolves the start handler's copy of the router types separately
   // and misses it, so the options are typed against the handler directly.
-  const options = { context: { identity, actor } } as Parameters<typeof handler.fetch>[1]
+  const options = {
+    context: { identity, person, hostBid: hostBusiness?.bid ?? null },
+  } as Parameters<typeof handler.fetch>[1]
   const response = await handler.fetch(request, options)
   return withHeaders(response, { ...SECURITY_HEADERS, "Cache-Control": "private, no-store" })
 }
@@ -91,24 +124,20 @@ async function handleConsole(request: Request, env: AppEnv): Promise<Response> {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
-    const hostname = url.hostname.toLowerCase()
-    const consoleHost = setting(env, "CONSOLE_HOST").toLowerCase()
-    const publicHost = setting(env, "PUBLIC_HOST").toLowerCase()
     // Until the console host is set, every hostname gets the setup instructions.
-    if (!consoleHost) return setupPage(missingSettings(env))
+    if (!setting(env, "CONSOLE_HOST")) return setupPage(missingSettings(env))
 
     try {
-      if (publicHost && hostname === publicHost && hostname !== consoleHost) {
-        return await handlePublic(request, env)
-      }
-      if (hostname === consoleHost) {
-        if (isPublicPath(url.pathname)) return await handlePublic(request, env)
-        return await handleConsole(request, env)
-      }
+      const host = await resolveHost(env.DB, env, url.hostname)
+      // Unknown hostnames (workers.dev, unverified domains) get nothing.
+      if (!host) return new Response("Not found", { status: 404 })
+      const hostBid = host.kind === "business" ? host.bid : null
+      if (host.kind === "public") return await handlePublic(request, env, null)
+      if (isPublicPath(url.pathname)) return await handlePublic(request, env, hostBid)
+      return await handleConsole(request, env, host)
     } catch (error) {
       return errorResponse(error)
     }
-    return new Response("Not found", { status: 404 })
   },
 
   scheduled(_controller, env, ctx) {

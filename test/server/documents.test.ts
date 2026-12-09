@@ -1,7 +1,8 @@
 /** The whole life of quotes, invoices, payments and credit notes, against a real D1. */
-import { describe, expect, it } from "vite-plus/test"
+import { beforeEach, describe, expect, it } from "vite-plus/test"
 import type { DocumentInput } from "@/lib/schemas"
-import { getBusiness, takeNumber } from "@/server/business"
+import { createBusiness, getBusiness, takeNumber } from "@/server/business"
+import type { Scope } from "@/server/db"
 import { createCustomer, customerStatement, getCustomer } from "@/server/customers"
 import {
   convertQuote,
@@ -27,10 +28,24 @@ const bindings = setupBindings()
 const BY = "owner@example.com"
 const TODAY = "2026-12-09"
 
+/** A fresh business for every test, created through the same code the admin page uses. */
+let s: Scope
+beforeEach(async () => {
+  const db = bindings.db
+  s = {
+    db,
+    bid: await createBusiness(
+      db,
+      { name: "Palm Thatch Trading", slug: "palm", ownerEmail: BY },
+      BY
+    ),
+  }
+})
+
 async function customer(name = "Coral Bay Resort") {
   return (
     await createCustomer(
-      bindings.db,
+      s,
       {
         name,
         tin: "1000001GST501",
@@ -88,8 +103,8 @@ function input(customerId: string, overrides: Partial<DocumentInput> = {}): Docu
 describe("invoices", () => {
   it("stores totals, numbers on issue, and follows payments to paid", async () => {
     const c = await customer()
-    const id = await createDocument(bindings.db, "invoice", input(c), BY)
-    let doc = await getDocument(bindings.db, id)
+    const id = await createDocument(s, "invoice", input(c), BY)
+    let doc = await getDocument(s, id)
     expect(doc).toMatchObject({
       status: "draft",
       number: null,
@@ -98,14 +113,14 @@ describe("invoices", () => {
       total: 45_964_800,
     })
 
-    await issueDocument(bindings.db, id, BY, TODAY)
-    doc = await getDocument(bindings.db, id)
+    await issueDocument(s, id, BY, TODAY)
+    doc = await getDocument(s, id)
     expect(doc.number).toBe("INV-2026-0001")
     expect(doc.status).toBe("overdue") // due 2 Dec, today 9 Dec
-    await expect(updateDocument(bindings.db, id, input(c), BY)).rejects.toThrow(/can't be edited/)
+    await expect(updateDocument(s, id, input(c), BY)).rejects.toThrow(/can't be edited/)
 
     await recordPayment(
-      bindings.db,
+      s,
       {
         invoiceId: id,
         date: TODAY,
@@ -118,11 +133,11 @@ describe("invoices", () => {
       BY,
       TODAY
     )
-    doc = await getDocument(bindings.db, id)
+    doc = await getDocument(s, id)
     expect(doc).toMatchObject({ paid: 20_000_000, balance: 25_964_800, status: "overdue" })
     await expect(
       recordPayment(
-        bindings.db,
+        s,
         {
           invoiceId: id,
           date: TODAY,
@@ -137,7 +152,7 @@ describe("invoices", () => {
       )
     ).rejects.toThrow(/still owed/)
     const pid = await recordPayment(
-      bindings.db,
+      s,
       {
         invoiceId: id,
         date: TODAY,
@@ -150,20 +165,20 @@ describe("invoices", () => {
       BY,
       TODAY
     )
-    expect((await getDocument(bindings.db, id)).status).toBe("paid")
+    expect((await getDocument(s, id)).status).toBe("paid")
 
-    await deletePayment(bindings.db, pid, BY, TODAY)
-    expect((await getDocument(bindings.db, id)).status).toBe("overdue")
-    await expect(voidDocument(bindings.db, id, BY, TODAY)).rejects.toThrow(/Remove its payments/)
+    await deletePayment(s, pid, BY, TODAY)
+    expect((await getDocument(s, id)).status).toBe("overdue")
+    await expect(voidDocument(s, id, BY, TODAY)).rejects.toThrow(/Remove its payments/)
   })
 
   it("marks a partly paid invoice that is not yet due as partial", async () => {
     const c = await customer()
-    const id = await createDocument(bindings.db, "invoice", input(c, { dueDate: "2026-12-31" }), BY)
-    await issueDocument(bindings.db, id, BY, TODAY)
-    expect((await getDocument(bindings.db, id)).status).toBe("sent")
+    const id = await createDocument(s, "invoice", input(c, { dueDate: "2026-12-31" }), BY)
+    await issueDocument(s, id, BY, TODAY)
+    expect((await getDocument(s, id)).status).toBe("sent")
     await recordPayment(
-      bindings.db,
+      s,
       {
         invoiceId: id,
         date: TODAY,
@@ -176,24 +191,24 @@ describe("invoices", () => {
       BY,
       TODAY
     )
-    expect((await getDocument(bindings.db, id)).status).toBe("partial")
+    expect((await getDocument(s, id)).status).toBe("partial")
     // The cron turns it overdue once the due date passes.
-    await refreshInvoice(bindings.db, id, "2027-01-01")
-    expect((await getDocument(bindings.db, id)).status).toBe("overdue")
+    await refreshInvoice(s, id, "2027-01-01")
+    expect((await getDocument(s, id)).status).toBe("overdue")
   })
 
   it("never hands out the same number twice", async () => {
     const numbers = await Promise.all(
-      Array.from({ length: 10 }, () => takeNumber(bindings.db, "invoice", TODAY))
+      Array.from({ length: 10 }, () => takeNumber(s, "invoice", TODAY))
     )
     expect(new Set(numbers).size).toBe(10)
-    expect((await getBusiness(bindings.db)).invoiceNext).toBe(11)
+    expect((await getBusiness(s)).invoiceNext).toBe(11)
   })
 
   it("converts USD documents to MVR at their own rate", async () => {
     const c = await customer()
     const id = await createDocument(
-      bindings.db,
+      s,
       "invoice",
       input(c, {
         currency: "USD",
@@ -211,7 +226,7 @@ describe("invoices", () => {
       }),
       BY
     )
-    const doc = await getDocument(bindings.db, id)
+    const doc = await getDocument(s, id)
     expect(doc).toMatchObject({
       subtotal: 10_000,
       taxTotal: 800,
@@ -221,7 +236,7 @@ describe("invoices", () => {
       totalMvr: 166_536,
     })
     await expect(
-      createDocument(bindings.db, "invoice", input(c, { exchangeRate: 154_200 }), BY)
+      createDocument(s, "invoice", input(c, { exchangeRate: 154_200 }), BY)
     ).rejects.toThrow(/exchange rate is 1/)
   })
 })
@@ -230,16 +245,16 @@ describe("quotes and credit notes", () => {
   it("converts an accepted quote into a draft invoice with the same lines", async () => {
     const c = await customer()
     const q = await createDocument(
-      bindings.db,
+      s,
       "quote",
       input(c, { dueDate: null, validUntil: "2026-12-31" }),
       BY
     )
-    await issueDocument(bindings.db, q, BY, TODAY)
-    expect((await getDocument(bindings.db, q)).number).toBe("QUO-2026-0001")
-    const inv = await convertQuote(bindings.db, q, BY, TODAY, 30)
-    expect(await convertQuote(bindings.db, q, BY, TODAY, 30)).toBe(inv) // idempotent
-    const invoice = await getDocument(bindings.db, inv)
+    await issueDocument(s, q, BY, TODAY)
+    expect((await getDocument(s, q)).number).toBe("QUO-2026-0001")
+    const inv = await convertQuote(s, q, BY, TODAY, 30)
+    expect(await convertQuote(s, q, BY, TODAY, 30)).toBe(inv) // idempotent
+    const invoice = await getDocument(s, inv)
     expect(invoice).toMatchObject({
       kind: "invoice",
       status: "draft",
@@ -247,19 +262,19 @@ describe("quotes and credit notes", () => {
       dueDate: "2027-01-08",
     })
     expect(invoice.sourceQuote?.id).toBe(q)
-    expect((await getDocument(bindings.db, q)).status).toBe("accepted")
-    await expect(deleteDocument(bindings.db, q, BY)).rejects.toThrow()
+    expect((await getDocument(s, q)).status).toBe("accepted")
+    await expect(deleteDocument(s, q, BY)).rejects.toThrow()
   })
 
   it("credits an invoice, reducing what is owed and the GST due", async () => {
     const c = await customer()
     const inv = await createDocument(
-      bindings.db,
+      s,
       "invoice",
       input(c, { issueDate: "2026-10-05", dueDate: "2026-12-31" }),
       BY
     )
-    await issueDocument(bindings.db, inv, BY, TODAY)
+    await issueDocument(s, inv, BY, TODAY)
     const half = [
       {
         description: "Returned panels",
@@ -272,7 +287,7 @@ describe("quotes and credit notes", () => {
     ]
     await expect(
       createDocument(
-        bindings.db,
+        s,
         "credit_note",
         input(c, {
           issueDate: "2026-11-01",
@@ -283,24 +298,24 @@ describe("quotes and credit notes", () => {
       )
     ).rejects.toThrow(/more than what is still owed/)
     const cn = await createDocument(
-      bindings.db,
+      s,
       "credit_note",
       input(c, { issueDate: "2026-11-01", lines: half, creditedInvoiceId: inv }),
       BY
     )
-    await issueDocument(bindings.db, cn, BY, TODAY)
-    const invoice = await getDocument(bindings.db, inv)
+    await issueDocument(s, cn, BY, TODAY)
+    const invoice = await getDocument(s, inv)
     expect(invoice.credited).toBe(22_982_400)
     expect(invoice.balance).toBe(22_982_400)
     expect(invoice.status).toBe("partial")
-    expect((await getDocument(bindings.db, cn)).number).toBe("CN-2026-0001")
+    expect((await getDocument(s, cn)).number).toBe("CN-2026-0001")
 
-    const ret = await gstReturn(bindings.db, "2026-Q4")
+    const ret = await gstReturn(s, "2026-Q4")
     expect(ret.figures.outputTax).toBe(3_404_800 - 1_702_400)
-    expect(ret.sales.map((s) => s.kind)).toEqual(["invoice", "credit_note"])
+    expect(ret.sales.map((row) => row.kind)).toEqual(["invoice", "credit_note"])
 
-    await voidDocument(bindings.db, cn, BY, TODAY)
-    expect((await getDocument(bindings.db, inv)).credited).toBe(0)
+    await voidDocument(s, cn, BY, TODAY)
+    expect((await getDocument(s, inv)).credited).toBe(0)
   })
 })
 
@@ -308,21 +323,21 @@ describe("customers, reports and sharing", () => {
   it("builds a statement with a running balance and an opening balance", async () => {
     const c = await customer()
     const a = await createDocument(
-      bindings.db,
+      s,
       "invoice",
       input(c, { issueDate: "2026-09-10", dueDate: "2026-10-10" }),
       BY
     )
     const b = await createDocument(
-      bindings.db,
+      s,
       "invoice",
       input(c, { issueDate: "2026-11-10", dueDate: "2026-12-10" }),
       BY
     )
-    await issueDocument(bindings.db, a, BY, TODAY)
-    await issueDocument(bindings.db, b, BY, TODAY)
+    await issueDocument(s, a, BY, TODAY)
+    await issueDocument(s, b, BY, TODAY)
     await recordPayment(
-      bindings.db,
+      s,
       {
         invoiceId: a,
         date: "2026-11-15",
@@ -335,58 +350,54 @@ describe("customers, reports and sharing", () => {
       BY,
       TODAY
     )
-    const s = await customerStatement(bindings.db, c, "2026-10-01", TODAY)
-    expect(s.opening).toBe(45_964_800)
-    expect(s.lines.map((l) => [l.kind, l.balance])).toEqual([
+    const st = await customerStatement(s, c, "2026-10-01", TODAY)
+    expect(st.opening).toBe(45_964_800)
+    expect(st.lines.map((l) => [l.kind, l.balance])).toEqual([
       ["invoice", 91_929_600],
       ["payment", 45_964_800],
     ])
-    expect(s.closing).toBe(45_964_800)
-    expect((await getCustomer(bindings.db, c)).balanceMvr).toBe(45_964_800)
+    expect(st.closing).toBe(45_964_800)
+    expect((await getCustomer(s, c)).balanceMvr).toBe(45_964_800)
 
-    const aging = await arAging(bindings.db, TODAY)
+    const aging = await arAging(s, TODAY)
     expect(aging.total).toBe(45_964_800)
     expect(aging.rows[0]!.buckets.current).toBe(45_964_800)
 
-    const pdf = await statementPdf(await getBusiness(bindings.db), s, { logo: null })
+    const pdf = await statementPdf(await getBusiness(s), st, { logo: null })
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe("%PDF-")
   })
 
   it("draws a tax invoice PDF", async () => {
     const c = await customer("Lagoon Traders → ދިވެހި")
-    const id = await createDocument(bindings.db, "invoice", input(c), BY)
-    await issueDocument(bindings.db, id, BY, TODAY)
-    const pdf = await documentPdf(
-      await getBusiness(bindings.db),
-      await getDocument(bindings.db, id),
-      { logo: null }
-    )
+    const id = await createDocument(s, "invoice", input(c), BY)
+    await issueDocument(s, id, BY, TODAY)
+    const pdf = await documentPdf(await getBusiness(s), await getDocument(s, id), { logo: null })
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe("%PDF-")
     expect(pdf.length).toBeGreaterThan(1500)
   })
 
   it("shares issued documents only, by an unguessable token", async () => {
     const c = await customer()
-    const id = await createDocument(bindings.db, "invoice", input(c), BY)
-    await expect(ensureShareToken(bindings.db, id)).rejects.toThrow(/Issue/)
-    await issueDocument(bindings.db, id, BY, TODAY)
-    const token = await ensureShareToken(bindings.db, id)
+    const id = await createDocument(s, "invoice", input(c), BY)
+    await expect(ensureShareToken(s, id)).rejects.toThrow(/Issue/)
+    await issueDocument(s, id, BY, TODAY)
+    const token = await ensureShareToken(s, id)
     expect(token).toMatch(/^[A-Za-z0-9]{32}$/)
-    expect(await ensureShareToken(bindings.db, id)).toBe(token)
-    expect((await documentByToken(bindings.db, token))?.id).toBe(id)
+    expect(await ensureShareToken(s, id)).toBe(token)
+    expect((await documentByToken(s.db, token))?.id).toBe(id)
   })
 
   it("adds up the dashboard, P&L and GST return", async () => {
     const c = await customer()
     const id = await createDocument(
-      bindings.db,
+      s,
       "invoice",
       input(c, { issueDate: "2026-12-01", dueDate: "2026-12-31" }),
       BY
     )
-    await issueDocument(bindings.db, id, BY, TODAY)
+    await issueDocument(s, id, BY, TODAY)
     await createExpense(
-      bindings.db,
+      s,
       {
         date: "2026-12-03",
         vendor: "Island Hardware",
@@ -404,7 +415,7 @@ describe("customers, reports and sharing", () => {
       BY
     )
     await createExpense(
-      bindings.db,
+      s,
       {
         date: "2026-12-04",
         vendor: "Cafe",
@@ -421,14 +432,14 @@ describe("customers, reports and sharing", () => {
       },
       BY
     )
-    const d = await dashboard(bindings.db, TODAY, "quarterly")
+    const d = await dashboard(s, TODAY, "quarterly")
     expect(d.salesThisMonth).toBe(42_560_000)
     expect(d.expensesThisMonth).toBe(100_000 + 10_800)
     expect(d.owed).toBe(45_964_800)
     expect(d.gstNetSoFar).toBe(3_404_800 - 8_000)
-    const pl = await profitAndLoss(bindings.db, "2026-12-01", TODAY)
+    const pl = await profitAndLoss(s, "2026-12-01", TODAY)
     expect(pl.profit).toBe(42_560_000 - 110_800)
-    const ret = await gstReturn(bindings.db, "2026-Q4")
+    const ret = await gstReturn(s, "2026-Q4")
     expect(ret.figures.inputTaxClaimable).toBe(8_000)
     expect(ret.figures.inputTaxNotClaimed).toBe(800)
     expect(ret.dueDate).toBe("2027-01-28")
@@ -439,7 +450,7 @@ describe("recurring and import", () => {
   it("creates each run once, even when run twice, and catches up missed runs", async () => {
     const c = await customer()
     const id = await saveRecurring(
-      bindings.db,
+      s,
       null,
       {
         kind: "invoice",
@@ -465,14 +476,14 @@ describe("recurring and import", () => {
       BY,
       "2026-10-01"
     )
-    const schedule = await getRecurring(bindings.db, id)
+    const schedule = await getRecurring(s, id)
     expect(schedule.nextDate).toBe("2026-12-09")
-    const first = await runSchedule(bindings.db, schedule, "2027-02-10")
+    const first = await runSchedule(s, schedule, "2027-02-10")
     expect(first.map((r) => r.date)).toEqual(["2026-12-09", "2027-01-09", "2027-02-09"])
-    expect(await runSchedule(bindings.db, schedule, "2027-02-10")).toEqual([])
-    const after = await getRecurring(bindings.db, id)
+    expect(await runSchedule(s, schedule, "2027-02-10")).toEqual([])
+    const after = await getRecurring(s, id)
     expect(after).toMatchObject({ runs: 3, nextDate: "2027-03-09" })
-    const doc = await getDocument(bindings.db, first[1]!.id)
+    const doc = await getDocument(s, first[1]!.id)
     expect(doc).toMatchObject({
       status: "draft",
       issueDate: "2027-01-09",
@@ -483,7 +494,7 @@ describe("recurring and import", () => {
 
   it("records recurring expenses", async () => {
     const id = await saveRecurring(
-      bindings.db,
+      s,
       null,
       {
         kind: "expense",
@@ -511,9 +522,9 @@ describe("recurring and import", () => {
       BY,
       "2026-12-01"
     )
-    const runs = await runSchedule(bindings.db, await getRecurring(bindings.db, id), "2027-03-01")
+    const runs = await runSchedule(s, await getRecurring(s, id), "2027-03-01")
     expect(runs).toHaveLength(2)
-    expect(await getRecurring(bindings.db, id)).toMatchObject({ active: false, nextDate: null })
+    expect(await getRecurring(s, id)).toMatchObject({ active: false, nextDate: null })
   })
 
   it("imports invoices with their lines and payments, after a dry run", async () => {
@@ -562,7 +573,7 @@ describe("recurring and import", () => {
       ],
       ["OLD-2", "Atoll Traders", "2025-11-05", "", "Panels", "bundle", "x", "1", "8", "", "", ""],
     ]
-    const dry = await runImport(bindings.db, {
+    const dry = await runImport(s, {
       type: "invoices",
       rows,
       commit: false,
@@ -573,9 +584,9 @@ describe("recurring and import", () => {
     expect(dry.created).toBe(2)
     expect(dry.errors).toBe(1)
     expect(
-      await bindings.db.prepare("SELECT COUNT(*) AS n FROM documents").first<{ n: number }>()
+      await s.db.prepare("SELECT COUNT(*) AS n FROM documents").first<{ n: number }>()
     ).toEqual({ n: 0 })
-    const real = await runImport(bindings.db, {
+    const real = await runImport(s, {
       type: "invoices",
       rows,
       commit: true,
@@ -584,10 +595,10 @@ describe("recurring and import", () => {
       defaultTaxRate: 800,
     })
     expect(real.created).toBe(2)
-    const row = await bindings.db
+    const row = await s.db
       .prepare("SELECT * FROM documents WHERE number = 'OLD-1'")
       .first<{ id: string }>()
-    const doc = await getDocument(bindings.db, row!.id)
+    const doc = await getDocument(s, row!.id)
     expect(doc).toMatchObject({
       total: 815_400,
       paid: 815_400,

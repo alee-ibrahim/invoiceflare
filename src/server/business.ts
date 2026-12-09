@@ -1,10 +1,12 @@
-/** The business's own details, numbering and defaults: one row. */
+/** Businesses: their details, numbering and defaults, and creating them. */
 import type { FilingPeriod, GstSector } from "@/lib/mira"
-import type { BusinessInput } from "@/lib/schemas"
+import type { BusinessInput, NewBusinessInput } from "@/lib/schemas"
 import type { DocumentKind } from "@/lib/status"
 import { formatNumber } from "@/lib/numbering"
 import { auditStatement } from "./audit"
-import { now } from "./db"
+import type { Scope } from "./db"
+import { newId, now } from "./db"
+import { AppError, notFound } from "./errors"
 
 export interface BankAccount {
   bank: string
@@ -14,6 +16,8 @@ export interface BankAccount {
 }
 
 export interface Business {
+  id: string
+  slug: string
   name: string
   address: string
   phone: string
@@ -52,6 +56,8 @@ export interface Business {
 }
 
 interface BusinessRow {
+  id: string
+  slug: string
   name: string
   address: string
   phone: string
@@ -109,6 +115,8 @@ export function parseReminderDays(text: string): Array<number> {
 }
 
 const toBusiness = (r: BusinessRow): Business => ({
+  id: r.id,
+  slug: r.slug,
   name: r.name,
   address: r.address,
   phone: r.phone,
@@ -146,21 +154,148 @@ const toBusiness = (r: BusinessRow): Business => ({
   updatedAt: r.updated_at,
 })
 
-export async function getBusiness(db: D1Database): Promise<Business> {
-  const row = await db.prepare("SELECT * FROM business WHERE id = 1").first<BusinessRow>()
-  if (!row) throw new Error("The business row is missing: apply the migrations.")
+export async function getBusiness(s: Scope): Promise<Business> {
+  const row = await s.db
+    .prepare("SELECT * FROM businesses WHERE id = ?")
+    .bind(s.bid)
+    .first<BusinessRow>()
+  if (!row) throw notFound("That business")
   return toBusiness(row)
 }
 
-export async function saveBusiness(
+/** The business a URL names, by its slug. */
+export async function businessBySlug(
   db: D1Database,
-  input: BusinessInput,
+  slug: string
+): Promise<{ id: string; slug: string; name: string } | null> {
+  return db
+    .prepare("SELECT id, slug, name FROM businesses WHERE slug = ? AND archived_at IS NULL")
+    .bind(slug.toLowerCase())
+    .first<{ id: string; slug: string; name: string }>()
+}
+
+export interface BusinessSummary {
+  id: string
+  slug: string
+  name: string
+  tin: string
+  members: number
+  owners: Array<string>
+  createdAt: number
+  archived: boolean
+}
+
+/** Every business in the install, for admins. */
+export async function listBusinesses(db: D1Database): Promise<Array<BusinessSummary>> {
+  const { results } = await db
+    .prepare(
+      `SELECT b.id, b.slug, b.name, b.tin, b.created_at, b.archived_at,
+        (SELECT COUNT(*) FROM memberships m WHERE m.business_id = b.id) AS members,
+        (SELECT group_concat(m.email, ', ') FROM memberships m
+          WHERE m.business_id = b.id AND m.role = 'owner') AS owners
+       FROM businesses b ORDER BY b.archived_at IS NOT NULL, b.name COLLATE NOCASE`
+    )
+    .all<{
+      id: string
+      slug: string
+      name: string
+      tin: string
+      created_at: number
+      archived_at: number | null
+      members: number
+      owners: string | null
+    }>()
+  return results.map((r) => ({
+    id: r.id,
+    slug: r.slug,
+    name: r.name,
+    tin: r.tin,
+    members: r.members,
+    owners: r.owners ? r.owners.split(", ") : [],
+    createdAt: r.created_at,
+    archived: r.archived_at !== null,
+  }))
+}
+
+/** A new business, with its first owner. Admins only (checked by the caller). */
+export async function createBusiness(
+  db: D1Database,
+  input: NewBusinessInput,
   by: string
-): Promise<Business> {
+): Promise<string> {
+  if (await db.prepare("SELECT 1 FROM businesses WHERE slug = ?").bind(input.slug).first()) {
+    throw new AppError(409, "TAKEN", `The address /b/${input.slug} is already used.`)
+  }
+  const id = newId()
+  const t = now()
   await db.batch([
     db
       .prepare(
-        `UPDATE business SET name = ?, address = ?, phone = ?, email = ?, website = ?, tin = ?,
+        "INSERT INTO businesses (id, slug, name, created_at, created_by) VALUES (?, ?, ?, ?, ?)"
+      )
+      .bind(id, input.slug, input.name, t, by),
+    db
+      .prepare(
+        "INSERT INTO users (email, created_at, created_by) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING"
+      )
+      .bind(input.ownerEmail, t, by),
+    db
+      .prepare(
+        "INSERT INTO memberships (business_id, email, role, created_at, created_by) VALUES (?, ?, 'owner', ?, ?)"
+      )
+      .bind(id, input.ownerEmail, t, by),
+    auditStatement(
+      { db, bid: null },
+      {
+        actor: by,
+        action: "business.create",
+        entity: "business",
+        entityId: id,
+        summary: `Created ${input.name} (/b/${input.slug}) with owner ${input.ownerEmail}`,
+      }
+    ),
+    auditStatement(
+      { db, bid: id },
+      {
+        actor: by,
+        action: "business.create",
+        entity: "business",
+        entityId: id,
+        summary: `Business created, owner ${input.ownerEmail}`,
+      }
+    ),
+  ])
+  return id
+}
+
+export async function setBusinessArchived(
+  db: D1Database,
+  id: string,
+  archived: boolean,
+  by: string
+): Promise<void> {
+  await db.batch([
+    db
+      .prepare("UPDATE businesses SET archived_at = ? WHERE id = ?")
+      .bind(archived ? now() : null, id),
+    auditStatement(
+      { db, bid: null },
+      {
+        actor: by,
+        action: archived ? "business.archive" : "business.unarchive",
+        entity: "business",
+        entityId: id,
+        summary: `${archived ? "Archived" : "Restored"} a business`,
+      }
+    ),
+  ])
+}
+
+export async function saveBusiness(s: Scope, input: BusinessInput, by: string): Promise<Business> {
+  await s.db.batch([
+    s.db
+      .prepare(
+        `UPDATE businesses SET name = ?, address = ?, phone = ?, email = ?, website = ?, tin = ?,
           gst_registered = ?, gst_sector = ?, filing_period = ?, default_tax_rate = ?,
           bank_accounts = ?, invoice_prefix = ?, invoice_next = ?, quote_prefix = ?,
           quote_next = ?, credit_prefix = ?, credit_next = ?, number_padding = ?,
@@ -168,7 +303,7 @@ export async function saveBusiness(
           footer_note = ?, usd_rate = ?, time_zone = ?, email_provider = ?, email_from_name = ?,
           email_from_address = ?, email_reply_to = ?, reminders_enabled = ?, reminder_days = ?,
           updated_at = ?, updated_by = ?
-         WHERE id = 1`
+         WHERE id = ?`
       )
       .bind(
         input.name,
@@ -203,42 +338,46 @@ export async function saveBusiness(
         input.remindersEnabled ? 1 : 0,
         parseReminderDays(input.reminderDays).join(","),
         now(),
-        by
+        by,
+        s.bid
       ),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: "settings.update",
       entity: "business",
-      entityId: "1",
+      entityId: s.bid,
       summary: "Updated business settings",
     }),
   ])
-  return getBusiness(db)
+  return getBusiness(s)
 }
 
+/** Each business's files live under its own prefix in R2. */
+export const filePrefix = (bid: string) => `b/${bid}/`
+
 export async function setLogo(
-  db: D1Database,
+  s: Scope,
   bucket: R2Bucket,
   file: { bytes: ArrayBuffer; type: string } | null,
   by: string
 ): Promise<void> {
-  const current = await getBusiness(db)
+  const current = await getBusiness(s)
   let key: string | null = null
   if (file) {
-    key = `logo/${crypto.randomUUID()}`
+    key = `${filePrefix(s.bid)}logo/${crypto.randomUUID()}`
     await bucket.put(key, file.bytes, { httpMetadata: { contentType: file.type } })
   }
-  await db.batch([
-    db
+  await s.db.batch([
+    s.db
       .prepare(
-        "UPDATE business SET logo_key = ?, logo_type = ?, updated_at = ?, updated_by = ? WHERE id = 1"
+        "UPDATE businesses SET logo_key = ?, logo_type = ?, updated_at = ?, updated_by = ? WHERE id = ?"
       )
-      .bind(key, file?.type ?? null, now(), by),
-    auditStatement(db, {
+      .bind(key, file?.type ?? null, now(), by, s.bid),
+    auditStatement(s, {
       actor: by,
       action: file ? "settings.logo" : "settings.logo_remove",
       entity: "business",
-      entityId: "1",
+      entityId: s.bid,
       summary: file ? "Uploaded a new logo" : "Removed the logo",
     }),
   ])
@@ -252,23 +391,20 @@ const NEXT_COLUMN: Record<DocumentKind, { prefix: string; next: string }> = {
 }
 
 /**
- * Takes the next number for a kind of document. The UPDATE ... RETURNING is a
- * single statement, so two documents issued at once can never get the same
- * number; documents.number is UNIQUE as a second line of defence.
+ * Takes the business's next number for a kind of document. The UPDATE ...
+ * RETURNING is a single statement, so two documents issued at once can never
+ * get the same number; (business_id, number) is UNIQUE as a second line of defence.
  */
-export async function takeNumber(
-  db: D1Database,
-  kind: DocumentKind,
-  date: string
-): Promise<string> {
+export async function takeNumber(s: Scope, kind: DocumentKind, date: string): Promise<string> {
   const col = NEXT_COLUMN[kind]
-  const row = await db
+  const row = await s.db
     .prepare(
-      `UPDATE business SET ${col.next} = ${col.next} + 1 WHERE id = 1
+      `UPDATE businesses SET ${col.next} = ${col.next} + 1 WHERE id = ?
        RETURNING ${col.prefix} AS prefix, ${col.next} - 1 AS n, number_padding AS padding`
     )
+    .bind(s.bid)
     .first<{ prefix: string; n: number; padding: number }>()
-  if (!row) throw new Error("The business row is missing: apply the migrations.")
+  if (!row) throw notFound("That business")
   return formatNumber(row.prefix, row.n, row.padding, date)
 }
 

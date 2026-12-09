@@ -11,6 +11,7 @@ import { filingDueDate, gstReturnFigures, periodOf, periodRange } from "@/lib/mi
 import { toMvr } from "@/lib/money"
 import type { TaxCategory } from "@/lib/totals"
 import { BALANCE_MVR_SQL } from "./customers"
+import type { Scope } from "./db"
 
 const ISSUED = "status NOT IN ('draft', 'void')"
 
@@ -36,28 +37,30 @@ export interface Dashboard {
   months: Array<MonthPoint>
 }
 
-async function salesByMonth(db: D1Database, from: string, to: string) {
+async function salesByMonth(s: Scope, from: string, to: string) {
+  const db = s.db
   const { results } = await db
     .prepare(
       `SELECT substr(issue_date, 1, 7) AS month,
         SUM(CASE kind WHEN 'credit_note' THEN -subtotal_mvr ELSE subtotal_mvr END) AS value
-       FROM documents WHERE kind IN ('invoice', 'credit_note') AND ${ISSUED}
+       FROM documents WHERE business_id = ? AND kind IN ('invoice', 'credit_note') AND ${ISSUED}
          AND issue_date BETWEEN ? AND ? GROUP BY month`
     )
-    .bind(from, to)
+    .bind(s.bid, from, to)
     .all<{ month: string; value: number }>()
   return new Map(results.map((r) => [r.month, r.value]))
 }
 
 /** Expenses excluding claimable GST (which comes back as input tax), by month. */
-async function expensesByMonth(db: D1Database, from: string, to: string) {
+async function expensesByMonth(s: Scope, from: string, to: string) {
+  const db = s.db
   const { results } = await db
     .prepare(
       `SELECT substr(date, 1, 7) AS month,
         SUM(amount_mvr - CASE WHEN gst_claimable = 1 THEN gst_mvr ELSE 0 END) AS value
-       FROM expenses WHERE date BETWEEN ? AND ? GROUP BY month`
+       FROM expenses WHERE business_id = ? AND date BETWEEN ? AND ? GROUP BY month`
     )
-    .bind(from, to)
+    .bind(s.bid, from, to)
     .all<{ month: string; value: number }>()
   return new Map(results.map((r) => [r.month, r.value]))
 }
@@ -68,36 +71,41 @@ function monthsBetween(from: string, to: string): Array<string> {
   return months
 }
 
-export async function dashboard(
-  db: D1Database,
-  today: string,
-  filing: FilingPeriod
-): Promise<Dashboard> {
+export async function dashboard(s: Scope, today: string, filing: FilingPeriod): Promise<Dashboard> {
+  const db = s.db
   const monthStart = startOfMonth(today)
   const from12 = addMonths(monthStart, -11)
   const [open, overdue, drafts, quotes] = await db.batch([
-    db.prepare(
-      `SELECT COALESCE(SUM(${BALANCE_MVR_SQL}), 0) AS owed, COUNT(*) AS n FROM documents d
-       WHERE d.kind = 'invoice' AND d.status IN ('sent', 'partial', 'overdue')`
-    ),
-    db.prepare(
-      `SELECT COALESCE(SUM(${BALANCE_MVR_SQL}), 0) AS owed, COUNT(*) AS n FROM documents d
-       WHERE d.kind = 'invoice' AND d.status = 'overdue'`
-    ),
-    db.prepare("SELECT COUNT(*) AS n FROM documents WHERE status = 'draft'"),
-    db.prepare(
-      "SELECT COUNT(*) AS n, COALESCE(SUM(total_mvr), 0) AS value FROM documents WHERE kind = 'quote' AND status = 'sent'"
-    ),
+    db
+      .prepare(
+        `SELECT COALESCE(SUM(${BALANCE_MVR_SQL}), 0) AS owed, COUNT(*) AS n FROM documents d
+       WHERE d.business_id = ? AND d.kind = 'invoice' AND d.status IN ('sent', 'partial', 'overdue')`
+      )
+      .bind(s.bid),
+    db
+      .prepare(
+        `SELECT COALESCE(SUM(${BALANCE_MVR_SQL}), 0) AS owed, COUNT(*) AS n FROM documents d
+       WHERE d.business_id = ? AND d.kind = 'invoice' AND d.status = 'overdue'`
+      )
+      .bind(s.bid),
+    db
+      .prepare("SELECT COUNT(*) AS n FROM documents WHERE business_id = ? AND status = 'draft'")
+      .bind(s.bid),
+    db
+      .prepare(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(total_mvr), 0) AS value FROM documents WHERE business_id = ? AND kind = 'quote' AND status = 'sent'"
+      )
+      .bind(s.bid),
   ])
-  const sales = await salesByMonth(db, from12, today)
-  const expenses = await expensesByMonth(db, from12, today)
+  const sales = await salesByMonth(s, from12, today)
+  const expenses = await expensesByMonth(s, from12, today)
   const months = monthsBetween(from12, today).map((month) => ({
     month,
     sales: sales.get(month) ?? 0,
     expenses: expenses.get(month) ?? 0,
   }))
   const period = periodOf(today, filing)
-  const gst = await gstReturn(db, period)
+  const gst = await gstReturn(s, period)
   const o = open!.results[0] as { owed: number; n: number }
   const od = overdue!.results[0] as { owed: number; n: number }
   const q = quotes!.results[0] as { n: number; value: number }
@@ -130,27 +138,24 @@ export interface ProfitAndLoss {
   byCategory: Array<{ category: string; amount: number }>
 }
 
-export async function profitAndLoss(
-  db: D1Database,
-  from: string,
-  to: string
-): Promise<ProfitAndLoss> {
-  const sales = await salesByMonth(db, from, to)
-  const expenses = await expensesByMonth(db, from, to)
+export async function profitAndLoss(s: Scope, from: string, to: string): Promise<ProfitAndLoss> {
+  const db = s.db
+  const sales = await salesByMonth(s, from, to)
+  const expenses = await expensesByMonth(s, from, to)
   const months = monthsBetween(from, to).map((month) => {
-    const s = sales.get(month) ?? 0
+    const sold = sales.get(month) ?? 0
     const e = expenses.get(month) ?? 0
-    return { month, sales: s, expenses: e, profit: s - e }
+    return { month, sales: sold, expenses: e, profit: sold - e }
   })
   const { results } = await db
     .prepare(
       `SELECT category, SUM(amount_mvr - CASE WHEN gst_claimable = 1 THEN gst_mvr ELSE 0 END) AS amount
-       FROM expenses WHERE date BETWEEN ? AND ? GROUP BY category ORDER BY amount DESC`
+       FROM expenses WHERE business_id = ? AND date BETWEEN ? AND ? GROUP BY category ORDER BY amount DESC`
     )
-    .bind(from, to)
+    .bind(s.bid, from, to)
     .all<{ category: string; amount: number }>()
-  const totalSales = months.reduce((s, m) => s + m.sales, 0)
-  const totalExpenses = months.reduce((s, m) => s + m.expenses, 0)
+  const totalSales = months.reduce((sum, m) => sum + m.sales, 0)
+  const totalExpenses = months.reduce((sum, m) => sum + m.expenses, 0)
   return {
     from,
     to,
@@ -171,12 +176,14 @@ export interface AgingRow {
   total: number
 }
 
-export async function arAging(db: D1Database, today: string) {
+export async function arAging(s: Scope, today: string) {
+  const db = s.db
   const { results } = await db
     .prepare(
       `SELECT d.customer_id, d.customer_name, d.due_date, ${BALANCE_MVR_SQL} AS balance
-       FROM documents d WHERE d.kind = 'invoice' AND d.status IN ('sent', 'partial', 'overdue')`
+       FROM documents d WHERE d.business_id = ? AND d.kind = 'invoice' AND d.status IN ('sent', 'partial', 'overdue')`
     )
+    .bind(s.bid)
     .all<{ customer_id: string; customer_name: string; due_date: string | null; balance: number }>()
   const rows = new Map<string, AgingRow>()
   const totals: Record<AgingBucket, number> = {
@@ -208,17 +215,18 @@ export async function arAging(db: D1Database, today: string) {
 
 /* Sales and expenses breakdowns */
 
-export async function salesByCustomer(db: D1Database, from: string, to: string) {
+export async function salesByCustomer(s: Scope, from: string, to: string) {
+  const db = s.db
   const { results } = await db
     .prepare(
       `SELECT customer_id AS customerId, MAX(customer_name) AS customerName,
         SUM(CASE kind WHEN 'invoice' THEN 1 ELSE 0 END) AS invoices,
         SUM(CASE kind WHEN 'credit_note' THEN -subtotal_mvr ELSE subtotal_mvr END) AS value,
         SUM(CASE kind WHEN 'credit_note' THEN -tax_total_mvr ELSE tax_total_mvr END) AS tax
-       FROM documents WHERE kind IN ('invoice', 'credit_note') AND ${ISSUED}
+       FROM documents WHERE business_id = ? AND kind IN ('invoice', 'credit_note') AND ${ISSUED}
          AND issue_date BETWEEN ? AND ? GROUP BY customer_id ORDER BY value DESC`
     )
-    .bind(from, to)
+    .bind(s.bid, from, to)
     .all<{
       customerId: string
       customerName: string
@@ -229,14 +237,15 @@ export async function salesByCustomer(db: D1Database, from: string, to: string) 
   return results
 }
 
-export async function salesByItem(db: D1Database, from: string, to: string) {
+export async function salesByItem(s: Scope, from: string, to: string) {
+  const db = s.db
   const { results } = await db
     .prepare(
       `SELECT l.description, l.unit, l.quantity, l.amount, d.exchange_rate AS fx, d.kind
        FROM document_lines l JOIN documents d ON d.id = l.document_id
-       WHERE d.kind IN ('invoice', 'credit_note') AND d.${ISSUED} AND d.issue_date BETWEEN ? AND ?`
+       WHERE d.business_id = ? AND d.kind IN ('invoice', 'credit_note') AND d.${ISSUED} AND d.issue_date BETWEEN ? AND ?`
     )
-    .bind(from, to)
+    .bind(s.bid, from, to)
     .all<{
       description: string
       unit: string
@@ -262,30 +271,32 @@ export async function salesByItem(db: D1Database, from: string, to: string) {
   return [...items.values()].sort((a, b) => b.value - a.value)
 }
 
-export async function expensesByCategory(db: D1Database, from: string, to: string) {
+export async function expensesByCategory(s: Scope, from: string, to: string) {
+  const db = s.db
   const { results } = await db
     .prepare(
       `SELECT category, COUNT(*) AS count, SUM(amount_mvr) AS amount, SUM(gst_mvr) AS gst
-       FROM expenses WHERE date BETWEEN ? AND ? GROUP BY category ORDER BY amount DESC`
+       FROM expenses WHERE business_id = ? AND date BETWEEN ? AND ? GROUP BY category ORDER BY amount DESC`
     )
-    .bind(from, to)
+    .bind(s.bid, from, to)
     .all<{ category: string; count: number; amount: number; gst: number }>()
   return results
 }
 
 /** Money in (payments received) and out (expenses), by month. */
-export async function cashFlow(db: D1Database, from: string, to: string) {
+export async function cashFlow(s: Scope, from: string, to: string) {
+  const db = s.db
   const [ins, outs] = await db.batch([
     db
       .prepare(
-        "SELECT substr(date, 1, 7) AS month, SUM(amount_mvr) AS value FROM payments WHERE date BETWEEN ? AND ? GROUP BY month"
+        "SELECT substr(date, 1, 7) AS month, SUM(amount_mvr) AS value FROM payments WHERE business_id = ? AND date BETWEEN ? AND ? GROUP BY month"
       )
-      .bind(from, to),
+      .bind(s.bid, from, to),
     db
       .prepare(
-        "SELECT substr(date, 1, 7) AS month, SUM(amount_mvr) AS value FROM expenses WHERE date BETWEEN ? AND ? GROUP BY month"
+        "SELECT substr(date, 1, 7) AS month, SUM(amount_mvr) AS value FROM expenses WHERE business_id = ? AND date BETWEEN ? AND ? GROUP BY month"
       )
-      .bind(from, to),
+      .bind(s.bid, from, to),
   ])
   const inMap = new Map(
     (ins!.results as Array<{ month: string; value: number }>).map((r) => [r.month, r.value])
@@ -300,8 +311,8 @@ export async function cashFlow(db: D1Database, from: string, to: string) {
   })
   return {
     months,
-    in: months.reduce((s, m) => s + m.in, 0),
-    out: months.reduce((s, m) => s + m.out, 0),
+    in: months.reduce((sum, m) => sum + m.in, 0),
+    out: months.reduce((sum, m) => sum + m.out, 0),
   }
 }
 
@@ -341,7 +352,8 @@ export interface GstReturn {
   purchases: Array<PurchaseScheduleRow>
 }
 
-export async function gstReturn(db: D1Database, period: PeriodId): Promise<GstReturn> {
+export async function gstReturn(s: Scope, period: PeriodId): Promise<GstReturn> {
+  const db = s.db
   const { start, end } = periodRange(period)
   const [buckets, docs, expenses] = await db.batch([
     db
@@ -349,24 +361,24 @@ export async function gstReturn(db: D1Database, period: PeriodId): Promise<GstRe
         `SELECT d.id, d.kind, d.exchange_rate AS fx, l.tax_category AS category, l.tax_rate AS rate,
           SUM(l.amount) AS taxable, SUM(l.tax) AS tax
          FROM document_lines l JOIN documents d ON d.id = l.document_id
-         WHERE d.kind IN ('invoice', 'credit_note') AND d.${ISSUED} AND d.issue_date BETWEEN ? AND ?
+         WHERE d.business_id = ? AND d.kind IN ('invoice', 'credit_note') AND d.${ISSUED} AND d.issue_date BETWEEN ? AND ?
          GROUP BY d.id, l.tax_category, l.tax_rate`
       )
-      .bind(start, end),
+      .bind(s.bid, start, end),
     db
       .prepare(
         `SELECT issue_date, number, kind, customer_name, customer_tin, currency, exchange_rate,
           subtotal_mvr, tax_total_mvr, total_mvr
-         FROM documents WHERE kind IN ('invoice', 'credit_note') AND ${ISSUED} AND issue_date BETWEEN ? AND ?
+         FROM documents WHERE business_id = ? AND kind IN ('invoice', 'credit_note') AND ${ISSUED} AND issue_date BETWEEN ? AND ?
          ORDER BY issue_date, number`
       )
-      .bind(start, end),
+      .bind(s.bid, start, end),
     db
       .prepare(
         `SELECT date, vendor, vendor_tin, bill_number, category, amount_mvr, gst_mvr, gst_claimable
-         FROM expenses WHERE date BETWEEN ? AND ? ORDER BY date, created_at`
+         FROM expenses WHERE business_id = ? AND date BETWEEN ? AND ? ORDER BY date, created_at`
       )
-      .bind(start, end),
+      .bind(s.bid, start, end),
   ])
   const saleRows: Array<SaleRow> = (
     buckets!.results as Array<{
@@ -447,10 +459,10 @@ export async function gstReturn(db: D1Database, period: PeriodId): Promise<GstRe
 }
 
 /** Figures for an income tax summary over a calendar year. */
-export async function incomeTaxSummary(db: D1Database, year: number) {
+export async function incomeTaxSummary(s: Scope, year: number) {
   const from = `${year}-01-01`
   const to = `${year}-12-31`
-  const pl = await profitAndLoss(db, from, to)
+  const pl = await profitAndLoss(s, from, to)
   return { year, from, to, revenue: pl.sales, expenses: pl.expenses, profit: pl.profit }
 }
 

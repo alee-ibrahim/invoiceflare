@@ -19,17 +19,21 @@ import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { createExpenseFn, removeReceiptFn, updateExpenseFn } from "@/functions"
-import { useAppInfo } from "@/hooks/use-app-info"
+import { useAppInfo, useBusiness } from "@/hooks/use-app-info"
 import { FX_SCALE, formatFx, minorToDecimal, parseFx, parseMoney } from "@/lib/money"
 import type { ExpenseInput } from "@/lib/schemas"
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/schemas"
 import { taxIncluded } from "@/lib/totals"
 import type { Expense } from "@/server/expenses"
 
-export async function uploadReceipt(expenseId: string, file: File): Promise<void> {
+export async function uploadReceipt(
+  business: string,
+  expenseId: string,
+  file: File
+): Promise<void> {
   const body = new FormData()
   body.append("file", file)
-  const response = await fetch(`/_receipt/${expenseId}`, { method: "POST", body })
+  const response = await fetch(`/b/${business}/_receipt/${expenseId}`, { method: "POST", body })
   if (!response.ok) {
     const data = (await response.json().catch(() => null)) as {
       error?: { message?: string }
@@ -54,6 +58,7 @@ function ExpenseDialogBody({
   existing: Expense | null
   categories: Array<string>
 }) {
+  const business = useBusiness()
   const info = useAppInfo()
   const { run, busy } = useAction()
   const [date, setDate] = React.useState(existing?.date ?? info.today)
@@ -122,11 +127,12 @@ function ExpenseDialogBody({
     const ok = await run(
       async () => {
         const id = existing
-          ? (await updateExpenseFn({ data: { id: existing.id, expense: input } }), existing.id)
-          : await createExpenseFn({ data: input })
+          ? (await updateExpenseFn({ data: { business, id: existing.id, expense: input } }),
+            existing.id)
+          : await createExpenseFn({ data: { business, expense: input } })
         if (file) {
           try {
-            await uploadReceipt(id, file)
+            await uploadReceipt(business, id, file)
           } catch (error) {
             toast.error(error instanceof Error ? error.message : "The receipt was not saved.")
           }
@@ -319,7 +325,7 @@ function ExpenseDialogBody({
               {!file && existing?.hasReceipt && (
                 <span className="flex items-center gap-1 text-sm">
                   <a
-                    href={`/_receipt/${existing.id}`}
+                    href={`/b/${business}/_receipt/${existing.id}`}
                     target="_blank"
                     rel="noreferrer"
                     className="underline underline-offset-4"
@@ -332,7 +338,7 @@ function ExpenseDialogBody({
                     aria-label="Remove receipt"
                     onClick={() =>
                       void run(
-                        () => removeReceiptFn({ data: { id: existing.id } }),
+                        () => removeReceiptFn({ data: { business, id: existing.id } }),
                         "Receipt removed"
                       )
                     }

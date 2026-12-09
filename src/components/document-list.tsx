@@ -29,9 +29,9 @@ import type { Page as PageOf } from "@/server/db"
 import type { DocumentSummary } from "@/server/documents"
 
 const NEW_PATHS = {
-  invoice: "/invoices/new",
-  quote: "/quotes/new",
-  credit_note: "/credit-notes/new",
+  invoice: "/b/$business/invoices/new",
+  quote: "/b/$business/quotes/new",
+  credit_note: "/b/$business/credit-notes/new",
 } as const
 
 const STATUSES: Record<DocumentKind, ReadonlyArray<string>> = {
@@ -63,7 +63,7 @@ export function DocumentList({
   const filtered = Boolean(search.q || search.status || search.customer)
 
   const update = (patch: Partial<DocumentsSearch>) =>
-    void navigate({ to: base, search: { ...search, ...patch, page: 1 } })
+    void navigate({ from: "/b/$business", to: base, search: { ...search, ...patch, page: 1 } })
 
   return (
     <Page>
@@ -72,7 +72,7 @@ export function DocumentList({
         description={DESCRIPTIONS[kind]}
         actions={
           canCreate && (
-            <Button nativeButton={false} render={<Link to={NEW_PATHS[kind]} />}>
+            <Button nativeButton={false} render={<Link from="/b/$business" to={NEW_PATHS[kind]} />}>
               <FilePlusIcon />
               New {label.one.toLowerCase()}
             </Button>
@@ -135,7 +135,10 @@ export function DocumentList({
             </EmptyHeader>
             {!filtered && canCreate && (
               <EmptyContent>
-                <Button nativeButton={false} render={<Link to={NEW_PATHS[kind]} />}>
+                <Button
+                  nativeButton={false}
+                  render={<Link from="/b/$business" to={NEW_PATHS[kind]} />}
+                >
                   <FilePlusIcon />
                   New {label.one.toLowerCase()}
                 </Button>

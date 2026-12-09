@@ -7,21 +7,24 @@
  *      their validity date expire.
  *   3. Reminders: overdue invoices get an email on each of the reminder days.
  *
- * Each step catches its own failures, so one bad schedule or one bounced
- * address does not stop the rest.
+ * Every business is run in turn. Each step catches its own failures, so one
+ * bad schedule, bounced address or broken business does not stop the rest.
  */
 import { today as todayIn } from "@/lib/dates"
 import { getBusiness } from "./business"
 import { auditStatement } from "./audit"
 import { now } from "./db"
+import type { Scope } from "./db"
 import { emailProblem } from "./email"
 import { getDocument, issueDocument, refreshInvoice } from "./documents"
 import { dueSchedules, runSchedule } from "./recurring"
 import { reminderDue } from "./reports"
 import type { AppEnv } from "./send"
-import { defaultMail, documentRecipients, linkOrigin, sendDocument, sendReminder } from "./send"
+import { businessOrigin } from "./hosts"
+import { defaultMail, documentRecipients, sendDocument, sendReminder } from "./send"
 
 export interface CronReport {
+  business: string
   today: string
   created: number
   sent: number
@@ -31,12 +34,34 @@ export interface CronReport {
   errors: Array<string>
 }
 
-export async function runDaily(env: AppEnv, at = Date.now()): Promise<CronReport> {
-  const db = env.DB
-  const business = await getBusiness(db)
+/** The daily run for every business in the install. */
+export async function runDaily(env: AppEnv, at = Date.now()): Promise<Array<CronReport>> {
+  const { results } = await env.DB.prepare(
+    "SELECT id, slug FROM businesses WHERE archived_at IS NULL ORDER BY created_at"
+  ).all<{ id: string; slug: string }>()
+  const reports: Array<CronReport> = []
+  for (const b of results) {
+    try {
+      reports.push(await runBusinessDaily(env, { db: env.DB, bid: b.id }, at))
+    } catch (error) {
+      console.error("daily run failed for", b.slug, error)
+    }
+  }
+  return reports
+}
+
+/** The daily run for one business, in its own time zone. */
+export async function runBusinessDaily(
+  env: AppEnv,
+  s: Scope,
+  at = Date.now()
+): Promise<CronReport> {
+  const db = s.db
+  const business = await getBusiness(s)
   const today = todayIn(business.timeZone, at)
-  const origin = linkOrigin(env)
+  const origin = await businessOrigin(db, env, s.bid)
   const report: CronReport = {
+    business: business.slug,
     today,
     created: 0,
     sent: 0,
@@ -48,23 +73,23 @@ export async function runDaily(env: AppEnv, at = Date.now()): Promise<CronReport
   const canEmail = emailProblem(env, business) === null
 
   // 1. Schedules.
-  for (const schedule of await dueSchedules(db, today)) {
+  for (const schedule of await dueSchedules(s, today)) {
     try {
-      const created = await runSchedule(db, schedule, today)
+      const created = await runSchedule(s, schedule, today)
       report.created += created.length
       for (const item of created) {
         if (item.kind === "expense" || item.action !== "send") continue
         try {
           if (!canEmail) {
             // Issue it anyway, so it is numbered and ready; it just isn't emailed.
-            await issueDocument(db, item.id, "cron", today)
+            await issueDocument(s, item.id, "cron", today)
             throw new Error("Email isn't set up, so it was issued but not sent.")
           }
-          const doc = await getDocument(db, item.id)
-          const to = await documentRecipients(db, doc)
+          const doc = await getDocument(s, item.id)
+          const to = await documentRecipients(s, doc)
           if (!to.length) throw new Error(`${doc.customerName} has no email address.`)
           const mail = defaultMail(business, doc)
-          await sendDocument(env, { id: item.id, to, cc: [], ...mail }, "cron", today, origin)
+          await sendDocument(env, s, { id: item.id, to, cc: [], ...mail }, "cron", today, origin)
           report.sent += 1
         } catch (error) {
           report.errors.push(
@@ -82,19 +107,19 @@ export async function runDaily(env: AppEnv, at = Date.now()): Promise<CronReport
   // 2. Statuses.
   const overdue = await db
     .prepare(
-      "SELECT id FROM documents WHERE kind = 'invoice' AND status IN ('sent', 'partial') AND due_date < ?"
+      "SELECT id FROM documents WHERE business_id = ? AND kind = 'invoice' AND status IN ('sent', 'partial') AND due_date < ?"
     )
-    .bind(today)
+    .bind(s.bid, today)
     .all<{ id: string }>()
   for (const { id } of overdue.results) {
-    await refreshInvoice(db, id, today)
+    await refreshInvoice(s, id, today)
     report.overdue += 1
   }
   const expired = await db
     .prepare(
-      "UPDATE documents SET status = 'expired', updated_at = ? WHERE kind = 'quote' AND status = 'sent' AND valid_until < ? RETURNING id"
+      "UPDATE documents SET status = 'expired', updated_at = ? WHERE business_id = ? AND kind = 'quote' AND status = 'sent' AND valid_until < ? RETURNING id"
     )
-    .bind(now(), today)
+    .bind(now(), s.bid, today)
     .all<{ id: string }>()
   report.expired = expired.results.length
 
@@ -102,8 +127,9 @@ export async function runDaily(env: AppEnv, at = Date.now()): Promise<CronReport
   if (business.remindersEnabled && canEmail && business.reminderDays.length) {
     const { results } = await db
       .prepare(
-        "SELECT id, number, due_date, reminders_sent FROM documents WHERE kind = 'invoice' AND status = 'overdue'"
+        "SELECT id, number, due_date, reminders_sent FROM documents WHERE business_id = ? AND kind = 'invoice' AND status = 'overdue'"
       )
+      .bind(s.bid)
       .all<{ id: string; number: string; due_date: string; reminders_sent: number }>()
     for (const invoice of results) {
       const step = reminderDue(
@@ -119,7 +145,7 @@ export async function runDaily(env: AppEnv, at = Date.now()): Promise<CronReport
           .prepare("UPDATE documents SET reminders_sent = ?, last_reminder_at = ? WHERE id = ?")
           .bind(step, now(), invoice.id)
           .run()
-        await sendReminder(env, invoice.id, origin)
+        await sendReminder(env, s, invoice.id, origin)
         report.reminders += 1
       } catch (error) {
         report.errors.push(
@@ -130,7 +156,7 @@ export async function runDaily(env: AppEnv, at = Date.now()): Promise<CronReport
   }
 
   if (report.created || report.sent || report.expired || report.reminders || report.errors.length) {
-    await auditStatement(db, {
+    await auditStatement(s, {
       actor: "cron",
       action: "cron.daily",
       entity: "system",

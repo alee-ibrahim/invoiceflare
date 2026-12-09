@@ -30,6 +30,13 @@ export function likePattern(text: string): string {
   return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 }
 
+/** A business's data: every business-owned query is scoped by `bid`. */
+export interface Scope {
+  db: D1Database
+  /** businesses.id */
+  bid: string
+}
+
 export const PAGE_SIZE = 25
 
 export interface Page<T> {

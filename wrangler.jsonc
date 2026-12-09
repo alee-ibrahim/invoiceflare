@@ -16,8 +16,12 @@
   // Attach the hostname(s) as custom domains, here (uncomment, with your
   // hostnames) or in the dashboard under the Worker's Settings → Domains &
   // Routes. Requests to any other hostname get a 404.
+  // With BASE_DOMAIN, every business also gets <slug>.BASE_DOMAIN: add a
+  // wildcard route (and a proxied wildcard DNS record). Businesses' own domains
+  // are added as custom domains, or through Cloudflare for SaaS.
   // "routes": [
   //   { "pattern": "invoices.example.com", "custom_domain": true },
+  //   { "pattern": "*.bills.example.com/*", "zone_name": "example.com" },
   // ],
 
   // Built files (/assets/*, favicon.svg) are served without running the Worker.
@@ -57,7 +61,7 @@
   "observability": { "enabled": true },
 
   // Settings (CONSOLE_HOST, ACCESS_TEAM, ACCESS_AUD, and the optional
-  // PUBLIC_HOST, OWNER_EMAIL and RESEND_API_KEY) are deliberately not in this
+  // PUBLIC_HOST, OWNER_EMAIL, BASE_DOMAIN, FALLBACK_ORIGIN and RESEND_API_KEY) are deliberately not in this
   // file: set them on the Worker in the dashboard, under Settings → Variables
   // and Secrets. keep_vars stops every deploy from wiping them, which a `vars`
   // block here would do. Until they are set, the Worker answers with a page

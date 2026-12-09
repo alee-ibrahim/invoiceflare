@@ -2,7 +2,7 @@
 import type { ContactInput, CustomerInput } from "@/lib/schemas"
 import { auditStatement } from "./audit"
 import { likePattern, newId, now, pageOf } from "./db"
-import type { Page } from "./db"
+import type { Page, Scope } from "./db"
 import { AppError, notFound } from "./errors"
 
 export interface Contact {
@@ -124,12 +124,15 @@ const SUMMARY_SELECT = `SELECT c.*,
   FROM customers c`
 
 export async function listCustomers(
-  db: D1Database,
+  s: Scope,
   opts: { q?: string; page: number; archived?: boolean; size?: number }
 ): Promise<Page<CustomerSummary>> {
   const size = opts.size ?? 25
-  const where = [opts.archived ? "c.archived_at IS NOT NULL" : "c.archived_at IS NULL"]
-  const args: Array<unknown> = []
+  const where = [
+    "c.business_id = ?",
+    opts.archived ? "c.archived_at IS NOT NULL" : "c.archived_at IS NULL",
+  ]
+  const args: Array<unknown> = [s.bid]
   if (opts.q) {
     where.push(
       "(c.name LIKE ? ESCAPE '\\' OR c.tin LIKE ? ESCAPE '\\' OR c.email LIKE ? ESCAPE '\\')"
@@ -138,9 +141,9 @@ export async function listCustomers(
     args.push(p, p, p)
   }
   const clause = `WHERE ${where.join(" AND ")}`
-  const [count, rows] = await db.batch([
-    db.prepare(`SELECT COUNT(*) AS n FROM customers c ${clause}`).bind(...args),
-    db
+  const [count, rows] = await s.db.batch([
+    s.db.prepare(`SELECT COUNT(*) AS n FROM customers c ${clause}`).bind(...args),
+    s.db
       .prepare(`${SUMMARY_SELECT} ${clause} ORDER BY c.name COLLATE NOCASE LIMIT ? OFFSET ?`)
       .bind(...args, size, (opts.page - 1) * size),
   ])
@@ -150,14 +153,15 @@ export async function listCustomers(
 
 /** Names and ids for pickers. */
 export async function customerOptions(
-  db: D1Database
+  s: Scope
 ): Promise<
   Array<{ id: string; name: string; currency: "MVR" | "USD"; paymentTermsDays: number | null }>
 > {
-  const { results } = await db
+  const { results } = await s.db
     .prepare(
-      "SELECT id, name, currency, payment_terms_days FROM customers WHERE archived_at IS NULL ORDER BY name COLLATE NOCASE"
+      "SELECT id, name, currency, payment_terms_days FROM customers WHERE business_id = ? AND archived_at IS NULL ORDER BY name COLLATE NOCASE"
     )
+    .bind(s.bid)
     .all<{ id: string; name: string; currency: "MVR" | "USD"; payment_terms_days: number | null }>()
   return results.map((r) => ({
     id: r.id,
@@ -167,18 +171,24 @@ export async function customerOptions(
   }))
 }
 
-export async function listContacts(db: D1Database, customerId: string): Promise<Array<Contact>> {
-  const { results } = await db
-    .prepare("SELECT * FROM customer_contacts WHERE customer_id = ? ORDER BY position")
-    .bind(customerId)
+export async function listContacts(s: Scope, customerId: string): Promise<Array<Contact>> {
+  const { results } = await s.db
+    .prepare(
+      `SELECT cc.* FROM customer_contacts cc JOIN customers c ON c.id = cc.customer_id
+       WHERE cc.customer_id = ? AND c.business_id = ? ORDER BY cc.position`
+    )
+    .bind(customerId, s.bid)
     .all<ContactRow>()
   return results.map(toContact)
 }
 
-export async function getCustomer(db: D1Database, id: string): Promise<CustomerDetail> {
-  const row = await db.prepare(`${SUMMARY_SELECT} WHERE c.id = ?`).bind(id).first<CustomerRow>()
+export async function getCustomer(s: Scope, id: string): Promise<CustomerDetail> {
+  const row = await s.db
+    .prepare(`${SUMMARY_SELECT} WHERE c.id = ? AND c.business_id = ?`)
+    .bind(id, s.bid)
+    .first<CustomerRow>()
   if (!row) throw notFound("That customer")
-  return { ...toSummary(row), contacts: await listContacts(db, id) }
+  return { ...toSummary(row), contacts: await listContacts(s, id) }
 }
 
 function contactStatements(
@@ -213,21 +223,22 @@ function contactStatements(
 }
 
 export async function createCustomer(
-  db: D1Database,
+  s: Scope,
   input: CustomerInput,
   by: string,
   id = newId()
 ): Promise<CustomerDetail> {
   const t = now()
-  await db.batch([
-    db
+  await s.db.batch([
+    s.db
       .prepare(
-        `INSERT INTO customers (id, name, tin, address, phone, email, notes, currency,
+        `INSERT INTO customers (id, business_id, name, tin, address, phone, email, notes, currency,
           payment_terms_days, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
+        s.bid,
         input.name,
         input.tin,
         input.address,
@@ -239,8 +250,8 @@ export async function createCustomer(
         t,
         t
       ),
-    ...contactStatements(db, id, input.contacts),
-    auditStatement(db, {
+    ...contactStatements(s.db, id, input.contacts),
+    auditStatement(s, {
       actor: by,
       action: "customer.create",
       entity: "customer",
@@ -248,24 +259,24 @@ export async function createCustomer(
       summary: `Added customer ${input.name}`,
     }),
   ])
-  return getCustomer(db, id)
+  return getCustomer(s, id)
 }
 
 export async function updateCustomer(
-  db: D1Database,
+  s: Scope,
   id: string,
   input: CustomerInput,
   by: string
 ): Promise<CustomerDetail> {
-  const before = await getCustomer(db, id)
+  const before = await getCustomer(s, id)
   const changed = (["name", "tin", "address", "phone", "email", "currency"] as const).filter(
     (k) => before[k] !== input[k]
   )
-  await db.batch([
-    db
+  await s.db.batch([
+    s.db
       .prepare(
         `UPDATE customers SET name = ?, tin = ?, address = ?, phone = ?, email = ?, notes = ?,
-          currency = ?, payment_terms_days = ?, updated_at = ? WHERE id = ?`
+          currency = ?, payment_terms_days = ?, updated_at = ? WHERE id = ? AND business_id = ?`
       )
       .bind(
         input.name,
@@ -277,10 +288,11 @@ export async function updateCustomer(
         input.currency,
         input.paymentTermsDays,
         now(),
-        id
+        id,
+        s.bid
       ),
-    ...contactStatements(db, id, input.contacts),
-    auditStatement(db, {
+    ...contactStatements(s.db, id, input.contacts),
+    auditStatement(s, {
       actor: by,
       action: "customer.update",
       entity: "customer",
@@ -289,21 +301,23 @@ export async function updateCustomer(
       details: Object.fromEntries(changed.map((k) => [k, { from: before[k], to: input[k] }])),
     }),
   ])
-  return getCustomer(db, id)
+  return getCustomer(s, id)
 }
 
 export async function setCustomerArchived(
-  db: D1Database,
+  s: Scope,
   id: string,
   archived: boolean,
   by: string
 ): Promise<void> {
-  const c = await getCustomer(db, id)
-  await db.batch([
-    db
-      .prepare("UPDATE customers SET archived_at = ?, updated_at = ? WHERE id = ?")
-      .bind(archived ? now() : null, now(), id),
-    auditStatement(db, {
+  const c = await getCustomer(s, id)
+  await s.db.batch([
+    s.db
+      .prepare(
+        "UPDATE customers SET archived_at = ?, updated_at = ? WHERE id = ? AND business_id = ?"
+      )
+      .bind(archived ? now() : null, now(), id, s.bid),
+    auditStatement(s, {
       actor: by,
       action: archived ? "customer.archive" : "customer.unarchive",
       entity: "customer",
@@ -314,9 +328,9 @@ export async function setCustomerArchived(
 }
 
 /** Only a customer with no documents or payments can be deleted; others can be archived. */
-export async function deleteCustomer(db: D1Database, id: string, by: string): Promise<void> {
-  const c = await getCustomer(db, id)
-  const used = await db
+export async function deleteCustomer(s: Scope, id: string, by: string): Promise<void> {
+  const c = await getCustomer(s, id)
+  const used = await s.db
     .prepare(
       "SELECT (SELECT COUNT(*) FROM documents WHERE customer_id = ?) + (SELECT COUNT(*) FROM payments WHERE customer_id = ?) AS n"
     )
@@ -325,9 +339,9 @@ export async function deleteCustomer(db: D1Database, id: string, by: string): Pr
   if ((used?.n ?? 0) > 0) {
     throw new AppError(400, "IN_USE", `${c.name} has documents. Archive the customer instead.`)
   }
-  await db.batch([
-    db.prepare("DELETE FROM customers WHERE id = ?").bind(id),
-    auditStatement(db, {
+  await s.db.batch([
+    s.db.prepare("DELETE FROM customers WHERE id = ? AND business_id = ?").bind(id, s.bid),
+    auditStatement(s, {
       actor: by,
       action: "customer.delete",
       entity: "customer",
@@ -393,28 +407,28 @@ export interface Statement {
  * running balance. Everything before `from` is rolled into the opening balance.
  */
 export async function customerStatement(
-  db: D1Database,
+  s: Scope,
   id: string,
   from: string,
   to: string
 ): Promise<Statement> {
-  const customer = await getCustomer(db, id)
-  const [docs, pays] = await db.batch([
-    db
+  const customer = await getCustomer(s, id)
+  const [docs, pays] = await s.db.batch([
+    s.db
       .prepare(
         `SELECT id, kind, number, issue_date AS date, total_mvr, reference FROM documents
-         WHERE customer_id = ? AND kind IN ('invoice', 'credit_note')
+         WHERE customer_id = ? AND business_id = ? AND kind IN ('invoice', 'credit_note')
            AND status NOT IN ('draft', 'void') AND issue_date <= ?
          ORDER BY issue_date, created_at`
       )
-      .bind(id, to),
-    db
+      .bind(id, s.bid, to),
+    s.db
       .prepare(
         `SELECT p.id, p.date, p.amount_mvr, p.method, p.reference, d.number AS invoice_number
          FROM payments p JOIN documents d ON d.id = p.invoice_id
-         WHERE p.customer_id = ? AND p.date <= ? ORDER BY p.date, p.created_at`
+         WHERE p.customer_id = ? AND p.business_id = ? AND p.date <= ? ORDER BY p.date, p.created_at`
       )
-      .bind(id, to),
+      .bind(id, s.bid, to),
   ])
 
   type Entry = Omit<StatementLine, "balance">

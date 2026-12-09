@@ -2,7 +2,7 @@
 
 # invoiceflare
 
-### Quotes, tax invoices, expenses and Maldives (MIRA) GST returns, on one Cloudflare Worker.
+### Quotes, tax invoices, expenses and Maldives (MIRA) GST returns for one business or many, on one Cloudflare Worker.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/alee-ibrahim/invoiceflare)
 
@@ -15,7 +15,7 @@
 ![TypeScript 7](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)
 
 **[Features](#-features)** · **[How it works](#-how-it-works)** · **[Deploy](#-deploy)** ·
-**[Email](#-email)** · **[MIRA](#-mira-gst)** · **[Security](#-security-model)** · **[Develop](#-develop)**
+**[Businesses](#-businesses-and-hostnames)** · **[Email](#-email)** · **[MIRA](#-mira-gst)** · **[Security](#-security-model)** · **[Develop](#-develop)**
 
 <br>
 
@@ -40,7 +40,8 @@
 | 📊 **Reports**                 | Dashboard, profit and loss, receivables aging, sales by customer and by item, expenses by category, cash in and out.                                                                |
 | ✉️ **Email or link**           | Send with the PDF attached and a public link, through Cloudflare Email Service or Resend. Every send is logged on the document. Or just share the link.                             |
 | 📥 **Import**                  | Customers, invoices, quotes and payments from CSV or XLSX, checked row by row before anything is written.                                                                           |
-| 🔐 **Roles and audit**         | Owner, accountant, staff, enforced by the server on every call. Every change goes in the audit log.                                                                                 |
+| 🏢 **Many businesses**         | One install, any number of businesses, each with its own members and roles, settings, TIN, numbering, bank accounts, email sender and MIRA returns. Each can have its own hostname. |
+| 🔐 **Roles and audit**         | Owner, accountant, staff, per business, enforced by the server on every call. Every change goes in the business's audit log.                                                        |
 | 📱 **Any screen**              | Phone to ultrawide, light, dark or system. Tables become cards when there isn't room; 44 px touch targets.                                                                          |
 
 <table>
@@ -49,8 +50,11 @@
     <td width="34%"><img src=".github/assets/screenshots/mobile-dashboard-dark.png" alt="The dashboard on a phone in dark mode"></td>
   </tr>
   <tr>
-    <td width="66%"><img src=".github/assets/screenshots/mira-light.png" alt="The MIRA GST return for a quarter: supplies by type, output tax, input tax and net payable"></td>
+    <td width="66%"><img src=".github/assets/screenshots/mira-light.png" alt="The MIRA 206 return of a tourism-sector business for a month: supplies at 17%, output tax, input tax and net payable"></td>
     <td width="34%"><img src=".github/assets/screenshots/mobile-expenses-light.png" alt="Expenses on a phone, as cards"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src=".github/assets/screenshots/businesses-light.png" alt="The admin page: two businesses with their owners, hostnames and the install log"></td>
   </tr>
   <tr>
     <td width="66%"><img src=".github/assets/screenshots/editor-light.png" alt="The invoice editor with live totals"></td>
@@ -83,9 +87,12 @@ flowchart LR
     cron --> mail
 ```
 
-- **One script.** The app sits behind Access on `CONSOLE_HOST`. Public document links
-  (`/s/<token>`) are served on the same hostname with an Access bypass for that path, or on a
-  separate `PUBLIC_HOST`.
+- **One script, many businesses.** The app sits behind Access on `CONSOLE_HOST`, each business
+  at `/b/<slug>`. A business can also have its own hostname (`<slug>.BASE_DOMAIN`, or its own
+  domain), which shows that business and no other. Public document links (`/s/<token>`) are
+  served with an Access bypass for that path, or on a separate `PUBLIC_HOST`.
+- **Every query is scoped to one business.** The server looks up the person's membership of the
+  business named in the URL on every call, and every read and write carries that business's id.
 - **PDFs are drawn on demand** with [pdf-lib](https://pdf-lib.js.org) in the Worker: no browser,
   no stored copies to go stale. R2 holds only your logo and expense receipts.
 - **Money is integers.** Laari and cents, quantities in thousandths, rates in basis points, one
@@ -147,23 +154,61 @@ OWNER_EMAIL=you@example.com
 EOF
 ```
 
-| Variable         | What it is                                                                                          |
-| :--------------- | :-------------------------------------------------------------------------------------------------- |
-| `CONSOLE_HOST`   | The app's hostname.                                                                                 |
-| `ACCESS_TEAM`    | Your Zero Trust team name, the `<team>` in `<team>.cloudflareaccess.com`.                           |
-| `ACCESS_AUD`     | The Access application's Audience (AUD) tag.                                                        |
-| `OWNER_EMAIL`    | Optional. Who becomes the owner on first sign-in. Without it, the first person through Access does. |
-| `PUBLIC_HOST`    | Optional. A separate hostname for public document links.                                            |
-| `RESEND_API_KEY` | Optional. Only if you send email through Resend (a secret).                                         |
+| Variable          | What it is                                                                                                       |
+| :---------------- | :--------------------------------------------------------------------------------------------------------------- |
+| `CONSOLE_HOST`    | The app's hostname.                                                                                              |
+| `ACCESS_TEAM`     | Your Zero Trust team name, the `<team>` in `<team>.cloudflareaccess.com`.                                        |
+| `ACCESS_AUD`      | The Access application's Audience (AUD) tag; several, comma-separated, for more Access applications.             |
+| `OWNER_EMAIL`     | Optional. Who becomes the install's admin on first sign-in. Without it, the first person through Access does.    |
+| `BASE_DOMAIN`     | Optional. Gives every business `<slug>.BASE_DOMAIN`; see [Businesses and hostnames](#-businesses-and-hostnames). |
+| `FALLBACK_ORIGIN` | Optional. Your Cloudflare for SaaS fallback origin, shown to businesses adding their own domain.                 |
+| `PUBLIC_HOST`     | Optional. A separate hostname for public document links.                                                         |
+| `RESEND_API_KEY`  | Optional. Only if you send email through Resend (a secret).                                                      |
 
 Deploys never touch them (`keep_vars`, and no `vars` block in `wrangler.jsonc`). Until
 `ACCESS_TEAM` and `ACCESS_AUD` are set, the app lets no one in.
 
 ### 5. Sign in and set up
 
-Open the app and sign in: you become the owner. In **Settings**, add your business name, address,
-TIN, logo, bank accounts (BML, MIB…), GST sector and filing period, and document numbering.
-In **Users**, add your accountant and staff by the email they sign in to Access with.
+Open the app and sign in: you become the install's admin (or `OWNER_EMAIL` does). On
+**Businesses**, create your business; you can be its owner. Then, in the business, **Settings**
+takes your name, address, TIN, logo, bank accounts (BML, MIB…), GST sector and filing period,
+document numbering and email sender; **Members** takes your accountant and staff, by the email
+they sign in to Access with. One business is all most people need: the switcher stays out of the
+way until there is a second.
+
+## 🏢 Businesses and hostnames
+
+Admins create businesses and add their first owner on **Businesses**. Owners manage everything
+inside their business, including its members. Admins see a business's data only if they are
+members of it.
+
+Every business is at `https://CONSOLE_HOST/b/<slug>`. It can also have hostnames of its own,
+served by the same Worker; a business hostname reaches that business only (other businesses'
+pages, files and links answer 404, and server calls for another business are refused), and the
+business's public links and emails use it.
+
+**Subdomains, for every business at once.** Set `BASE_DOMAIN=bills.example.com`, then:
+
+1. DNS: a proxied wildcard record `*.bills.example.com` (any target, e.g. `AAAA 100::`).
+2. Worker route: `*.bills.example.com/*` on the invoiceflare Worker (in `wrangler.jsonc`, see the
+   commented example, or **Settings → Domains & Routes → Add route**).
+3. Access: a self-hosted application for `*.bills.example.com` (plus a Bypass one for
+   `*.bills.example.com/s/`). Add its AUD to `ACCESS_AUD`, comma-separated.
+
+`palm.bills.example.com` is then Palm Thatch Trading's, as soon as the business exists.
+
+**A business's own domain.** On **Businesses → Domains**, add e.g. `billing.palmthatch.mv`:
+
+- Its zone is on your account: add it to the Worker as a custom domain, and to an Access
+  application (the same one, or its own).
+- It is someone else's zone: use [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/):
+  set `FALLBACK_ORIGIN`, add the hostname under **SSL/TLS → Custom Hostnames**, and have them
+  create the CNAME the dialog shows. Put it behind its own Access application, and enter that
+  application's team and AUD with the domain, so the Worker checks its JWTs against them.
+
+Mark it **verified** once DNS, the certificate and Access are in place; until then it gets a 404.
+Mark one domain **primary** to make it the business's link and email host.
 
 ## ✉️ Email
 
@@ -206,12 +251,18 @@ numbers are its own; match them to the current form's boxes when you file.
 - **Access says who; the users table says what.** Only people an owner has added get in, with
   the role they were given. Roles are checked on the server on every call:
 
+  Roles are per business; a person can be an owner in one and staff in another.
+
   | Role       | May                                                                        |
   | :--------- | :------------------------------------------------------------------------- |
   | Owner      | Everything, including settings, users and deletes.                         |
   | Accountant | Everything except settings and users.                                      |
   | Staff      | Quotes, invoices, expenses and customers. No reports, payments or deletes. |
 
+- **Businesses can't see each other.** Every query carries the business's id, records are looked
+  up by id _and_ business, and a business hostname answers for its own business only. Tests
+  check that one business's customers, invoices, expenses and returns can't be reached through
+  another.
 - **Cross-site requests are refused** by the Worker itself (`Origin`, `Sec-Fetch-Site`, and a
   custom header on every server function call).
 - **Public links are unguessable and revocable**: 32 random characters (about 186 bits), only for
@@ -226,12 +277,13 @@ numbers are its own; match them to the current form's boxes when you file.
 mise install && pnpm install
 cp .dev.vars.sample .dev.vars
 pnpm db:migrate:local
-pnpm db:seed:local    # a fictional business, a year of invoices and expenses
+pnpm db:seed:local    # two fictional businesses, a year of invoices and expenses
 pnpm dev
 ```
 
-Open http://localhost:3000. `DEV_ACCESS_EMAIL` in `.dev.vars` stands in for Access, on
-`localhost` only. Email is simulated locally.
+Open http://localhost:3000 (both businesses) or http://palm.localhost:3000 (one business on its
+own hostname). `DEV_ACCESS_EMAIL` in `.dev.vars` stands in for Access, on `localhost` and
+`*.localhost` only. Email is simulated locally.
 
 | Command           | What it does                                                           |
 | :---------------- | :--------------------------------------------------------------------- |

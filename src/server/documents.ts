@@ -16,7 +16,7 @@ import { computeTotals, mvrTotals } from "@/lib/totals"
 import { auditStatement } from "./audit"
 import { takeNumber } from "./business"
 import { likePattern, newId, newToken, now, pageOf } from "./db"
-import type { Page } from "./db"
+import type { Page, Scope } from "./db"
 import { AppError, invalid, notFound } from "./errors"
 
 export interface DocumentLine {
@@ -107,6 +107,7 @@ export interface DocumentDetail extends DocumentSummary {
 
 export interface DocumentRow {
   id: string
+  business_id: string
   kind: DocumentKind
   number: string | null
   status: DocumentStatus
@@ -191,20 +192,25 @@ const toLine = (r: LineRow): DocumentLine => ({
   tax: r.tax,
 })
 
-export async function getDocumentRow(db: D1Database, id: string): Promise<DocumentRow> {
-  const row = await db.prepare("SELECT * FROM documents WHERE id = ?").bind(id).first<DocumentRow>()
+export async function getDocumentRow(s: Scope, id: string): Promise<DocumentRow> {
+  const db = s.db
+  const row = await db
+    .prepare("SELECT * FROM documents WHERE id = ? AND business_id = ?")
+    .bind(id, s.bid)
+    .first<DocumentRow>()
   if (!row) throw notFound("That document")
   return row
 }
 
 export async function listDocuments(
-  db: D1Database,
+  s: Scope,
   kind: DocumentKind,
   search: DocumentsSearch,
   size = 25
 ): Promise<Page<DocumentSummary>> {
-  const where = ["kind = ?"]
-  const args: Array<unknown> = [kind]
+  const db = s.db
+  const where = ["business_id = ?", "kind = ?"]
+  const args: Array<unknown> = [s.bid, kind]
   if (search.status) {
     where.push("status = ?")
     args.push(search.status)
@@ -234,8 +240,9 @@ export async function listDocuments(
   return pageOf((rows!.results as Array<DocumentRow>).map(toSummary), total, search.page, size)
 }
 
-export async function getDocument(db: D1Database, id: string): Promise<DocumentDetail> {
-  const row = await getDocumentRow(db, id)
+export async function getDocument(s: Scope, id: string): Promise<DocumentDetail> {
+  const db = s.db
+  const row = await getDocumentRow(s, id)
   const linkedIds = [row.source_quote_id, row.converted_invoice_id, row.credited_invoice_id].filter(
     (v): v is string => v !== null
   )
@@ -346,10 +353,13 @@ export async function getDocument(db: D1Database, id: string): Promise<DocumentD
   }
 }
 
-async function customerSnapshot(db: D1Database, customerId: string) {
+async function customerSnapshot(s: Scope, customerId: string) {
+  const db = s.db
   const c = await db
-    .prepare("SELECT name, tin, address, archived_at FROM customers WHERE id = ?")
-    .bind(customerId)
+    .prepare(
+      "SELECT name, tin, address, archived_at FROM customers WHERE id = ? AND business_id = ?"
+    )
+    .bind(customerId, s.bid)
     .first<{ name: string; tin: string; address: string; archived_at: number | null }>()
   if (!c) throw invalid("Pick a customer.")
   return c
@@ -406,12 +416,13 @@ function lineStatements(
 }
 
 async function checkCreditedInvoice(
-  db: D1Database,
+  s: Scope,
   input: DocumentInput,
   creditTotal: number,
   excludeCreditId?: string
 ) {
-  const invoice = await getDocumentRow(db, input.creditedInvoiceId!)
+  const db = s.db
+  const invoice = await getDocumentRow(s, input.creditedInvoiceId!)
   if (invoice.kind !== "invoice" || invoice.status === "draft" || invoice.status === "void") {
     throw invalid("Credit notes can only be raised against an issued invoice.")
   }
@@ -434,30 +445,32 @@ async function checkCreditedInvoice(
 }
 
 export async function createDocument(
-  db: D1Database,
+  s: Scope,
   kind: DocumentKind,
   input: DocumentInput,
   by: string,
   extra: { recurringId?: string; sourceQuoteId?: string } = {}
 ): Promise<string> {
+  const db = s.db
   checkInput(kind, input)
-  const customer = await customerSnapshot(db, input.customerId)
+  const customer = await customerSnapshot(s, input.customerId)
   const id = newId()
   const { statements, totals } = lineStatements(db, id, input)
-  if (kind === "credit_note") await checkCreditedInvoice(db, input, totals.total)
+  if (kind === "credit_note") await checkCreditedInvoice(s, input, totals.total)
   const mvr = mvrTotals(totals, input.exchangeRate)
   const t = now()
   await db.batch([
     db
       .prepare(
-        `INSERT INTO documents (id, kind, status, customer_id, customer_name, customer_tin,
+        `INSERT INTO documents (id, business_id, kind, status, customer_id, customer_name, customer_tin,
           customer_address, issue_date, due_date, valid_until, reference, currency, exchange_rate,
           tax_mode, subtotal, tax_total, total, subtotal_mvr, tax_total_mvr, total_mvr, notes, terms,
           source_quote_id, credited_invoice_id, recurring_id, created_by, created_at, updated_at)
-         VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
+        s.bid,
         kind,
         input.customerId,
         customer.name,
@@ -486,7 +499,7 @@ export async function createDocument(
         t
       ),
     ...statements,
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: `${kind}.create`,
       entity: kind,
@@ -503,12 +516,13 @@ function editable(row: DocumentRow): boolean {
 }
 
 export async function updateDocument(
-  db: D1Database,
+  s: Scope,
   id: string,
   input: DocumentInput,
   by: string
 ): Promise<void> {
-  const row = await getDocumentRow(db, id)
+  const db = s.db
+  const row = await getDocumentRow(s, id)
   if (!editable(row)) {
     throw new AppError(
       409,
@@ -519,9 +533,9 @@ export async function updateDocument(
     )
   }
   checkInput(row.kind, input)
-  const customer = await customerSnapshot(db, input.customerId)
+  const customer = await customerSnapshot(s, input.customerId)
   const { statements, totals } = lineStatements(db, id, input)
-  if (row.kind === "credit_note") await checkCreditedInvoice(db, input, totals.total, id)
+  if (row.kind === "credit_note") await checkCreditedInvoice(s, input, totals.total, id)
   const mvr = mvrTotals(totals, input.exchangeRate)
   await db.batch([
     db
@@ -557,7 +571,7 @@ export async function updateDocument(
         id
       ),
     ...statements,
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: `${row.kind}.update`,
       entity: row.kind,
@@ -568,11 +582,8 @@ export async function updateDocument(
 }
 
 /** Recomputes an invoice's paid and credited figures and its status. */
-export async function refreshInvoice(
-  db: D1Database,
-  invoiceId: string,
-  today: string
-): Promise<void> {
+export async function refreshInvoice(s: Scope, invoiceId: string, today: string): Promise<void> {
+  const db = s.db
   const sums = await db
     .prepare(
       `SELECT
@@ -581,7 +592,7 @@ export async function refreshInvoice(
     )
     .bind(invoiceId)
     .first<{ paid: number; credited: number }>()
-  const row = await getDocumentRow(db, invoiceId)
+  const row = await getDocumentRow(s, invoiceId)
   const status = invoiceStatus(
     {
       status: row.status,
@@ -604,12 +615,13 @@ export async function refreshInvoice(
  * Issuing an issued document is a no-op.
  */
 export async function issueDocument(
-  db: D1Database,
+  s: Scope,
   id: string,
   by: string,
   today: string
 ): Promise<DocumentRow> {
-  const row = await getDocumentRow(db, id)
+  const db = s.db
+  const row = await getDocumentRow(s, id)
   if (row.status !== "draft") return row
   const lineCount = await db
     .prepare("SELECT COUNT(*) AS n FROM document_lines WHERE document_id = ?")
@@ -618,7 +630,7 @@ export async function issueDocument(
   if (!lineCount?.n) throw invalid("Add at least one line first.")
   if (row.kind === "credit_note") {
     await checkCreditedInvoice(
-      db,
+      s,
       {
         customerId: row.customer_id,
         currency: row.currency,
@@ -628,7 +640,7 @@ export async function issueDocument(
       id
     )
   }
-  const number = await takeNumber(db, row.kind, row.issue_date)
+  const number = await takeNumber(s, row.kind, row.issue_date)
   const status = row.kind === "credit_note" ? "issued" : "sent"
   const t = now()
   await db.batch([
@@ -637,7 +649,7 @@ export async function issueDocument(
         "UPDATE documents SET number = ?, status = ?, issued_at = ?, updated_at = ? WHERE id = ? AND status = 'draft'"
       )
       .bind(number, status, t, t, id),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: `${row.kind}.issue`,
       entity: row.kind,
@@ -645,20 +657,21 @@ export async function issueDocument(
       summary: `Issued ${number} to ${row.customer_name} for ${row.currency} ${(row.total / 100).toFixed(2)}`,
     }),
   ])
-  if (row.kind === "invoice") await refreshInvoice(db, id, today)
+  if (row.kind === "invoice") await refreshInvoice(s, id, today)
   if (row.kind === "credit_note" && row.credited_invoice_id) {
-    await refreshInvoice(db, row.credited_invoice_id, today)
+    await refreshInvoice(s, row.credited_invoice_id, today)
   }
-  return getDocumentRow(db, id)
+  return getDocumentRow(s, id)
 }
 
 export async function setQuoteStatus(
-  db: D1Database,
+  s: Scope,
   id: string,
   status: "accepted" | "declined" | "sent",
   by: string
 ): Promise<void> {
-  const row = await getDocumentRow(db, id)
+  const db = s.db
+  const row = await getDocumentRow(s, id)
   if (row.kind !== "quote") throw invalid("Only quotes can be accepted or declined.")
   if (row.status === "draft") throw invalid("Issue the quote first.")
   if (row.converted_invoice_id) throw invalid("This quote has already been converted.")
@@ -666,7 +679,7 @@ export async function setQuoteStatus(
     db
       .prepare("UPDATE documents SET status = ?, updated_at = ? WHERE id = ?")
       .bind(status, now(), id),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: `quote.${status}`,
       entity: "quote",
@@ -676,7 +689,8 @@ export async function setQuoteStatus(
   ])
 }
 
-async function linesAsInput(db: D1Database, id: string): Promise<DocumentInput["lines"]> {
+async function linesAsInput(s: Scope, id: string): Promise<DocumentInput["lines"]> {
+  const db = s.db
   const { results } = await db
     .prepare("SELECT * FROM document_lines WHERE document_id = ? ORDER BY position")
     .bind(id)
@@ -693,26 +707,27 @@ async function linesAsInput(db: D1Database, id: string): Promise<DocumentInput["
 
 /** A quote becomes a draft tax invoice with the same lines; the quote is marked accepted. */
 export async function convertQuote(
-  db: D1Database,
+  s: Scope,
   id: string,
   by: string,
   today: string,
   paymentTermsDays: number
 ): Promise<string> {
-  const row = await getDocumentRow(db, id)
+  const db = s.db
+  const row = await getDocumentRow(s, id)
   if (row.kind !== "quote") throw invalid("Only quotes can be converted.")
   if (row.converted_invoice_id) return row.converted_invoice_id
   if (row.status === "declined") throw invalid("This quote was declined.")
   const customer = await db
-    .prepare("SELECT payment_terms_days FROM customers WHERE id = ?")
-    .bind(row.customer_id)
+    .prepare("SELECT payment_terms_days FROM customers WHERE id = ? AND business_id = ?")
+    .bind(row.customer_id, s.bid)
     .first<{ payment_terms_days: number | null }>()
   const terms = customer?.payment_terms_days ?? paymentTermsDays
   const due = new Date(Date.parse(`${today}T00:00:00Z`) + terms * 86_400_000)
     .toISOString()
     .slice(0, 10)
   const invoiceId = await createDocument(
-    db,
+    s,
     "invoice",
     {
       customerId: row.customer_id,
@@ -723,7 +738,7 @@ export async function convertQuote(
       currency: row.currency,
       exchangeRate: row.exchange_rate,
       taxMode: row.tax_mode,
-      lines: await linesAsInput(db, id),
+      lines: await linesAsInput(s, id),
       notes: row.notes,
       terms: "",
       creditedInvoiceId: null,
@@ -737,7 +752,7 @@ export async function convertQuote(
         "UPDATE documents SET status = 'accepted', converted_invoice_id = ?, updated_at = ? WHERE id = ?"
       )
       .bind(invoiceId, now(), id),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: "quote.convert",
       entity: "quote",
@@ -749,8 +764,8 @@ export async function convertQuote(
 }
 
 /** A new draft with the same customer and lines, dated today. */
-export async function duplicateDocument(db: D1Database, id: string, by: string, today: string) {
-  const row = await getDocumentRow(db, id)
+export async function duplicateDocument(s: Scope, id: string, by: string, today: string) {
+  const row = await getDocumentRow(s, id)
   const kind = row.kind === "credit_note" ? "invoice" : row.kind
   const shift = (date: string | null) =>
     date
@@ -762,7 +777,7 @@ export async function duplicateDocument(db: D1Database, id: string, by: string, 
           .slice(0, 10)
       : null
   return createDocument(
-    db,
+    s,
     kind,
     {
       customerId: row.customer_id,
@@ -773,7 +788,7 @@ export async function duplicateDocument(db: D1Database, id: string, by: string, 
       currency: row.currency,
       exchangeRate: row.exchange_rate,
       taxMode: row.tax_mode,
-      lines: await linesAsInput(db, id),
+      lines: await linesAsInput(s, id),
       notes: row.notes,
       terms: row.terms,
       creditedInvoiceId: null,
@@ -783,13 +798,9 @@ export async function duplicateDocument(db: D1Database, id: string, by: string, 
 }
 
 /** Voids an issued invoice (with nothing paid or credited) or credit note. The number stays used. */
-export async function voidDocument(
-  db: D1Database,
-  id: string,
-  by: string,
-  today: string
-): Promise<void> {
-  const row = await getDocumentRow(db, id)
+export async function voidDocument(s: Scope, id: string, by: string, today: string): Promise<void> {
+  const db = s.db
+  const row = await getDocumentRow(s, id)
   if (row.kind === "quote") throw invalid("Decline or delete a quote instead.")
   if (row.status === "draft") throw invalid("Delete the draft instead.")
   if (row.status === "void") return
@@ -800,7 +811,7 @@ export async function voidDocument(
     db
       .prepare("UPDATE documents SET status = 'void', voided_at = ?, updated_at = ? WHERE id = ?")
       .bind(now(), now(), id),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: `${row.kind}.void`,
       entity: row.kind,
@@ -809,13 +820,14 @@ export async function voidDocument(
     }),
   ])
   if (row.kind === "credit_note" && row.credited_invoice_id) {
-    await refreshInvoice(db, row.credited_invoice_id, today)
+    await refreshInvoice(s, row.credited_invoice_id, today)
   }
 }
 
 /** Drafts can be deleted, and quotes that were never converted. Issued invoices are voided instead. */
-export async function deleteDocument(db: D1Database, id: string, by: string): Promise<void> {
-  const row = await getDocumentRow(db, id)
+export async function deleteDocument(s: Scope, id: string, by: string): Promise<void> {
+  const db = s.db
+  const row = await getDocumentRow(s, id)
   const deletable = row.status === "draft" || (row.kind === "quote" && !row.converted_invoice_id)
   if (!deletable)
     throw invalid("Only drafts and unconverted quotes can be deleted. Void it instead.")
@@ -826,7 +838,7 @@ export async function deleteDocument(db: D1Database, id: string, by: string): Pr
     db.prepare("UPDATE documents SET source_quote_id = NULL WHERE source_quote_id = ?").bind(id),
     db.prepare("DELETE FROM document_lines WHERE document_id = ?").bind(id),
     db.prepare("DELETE FROM documents WHERE id = ?").bind(id),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: `${row.kind}.delete`,
       entity: row.kind,
@@ -837,8 +849,9 @@ export async function deleteDocument(db: D1Database, id: string, by: string): Pr
 }
 
 /** The document's public link token, made on first use. */
-export async function ensureShareToken(db: D1Database, id: string): Promise<string> {
-  const row = await getDocumentRow(db, id)
+export async function ensureShareToken(s: Scope, id: string): Promise<string> {
+  const db = s.db
+  const row = await getDocumentRow(s, id)
   if (row.share_token) return row.share_token
   if (row.status === "draft") throw invalid("Issue the document before sharing it.")
   const token = newToken()
@@ -846,14 +859,15 @@ export async function ensureShareToken(db: D1Database, id: string): Promise<stri
     .prepare("UPDATE documents SET share_token = ? WHERE id = ? AND share_token IS NULL")
     .bind(token, id)
     .run()
-  return (await getDocumentRow(db, id)).share_token!
+  return (await getDocumentRow(s, id)).share_token!
 }
 
-export async function revokeShareToken(db: D1Database, id: string, by: string): Promise<void> {
-  const row = await getDocumentRow(db, id)
+export async function revokeShareToken(s: Scope, id: string, by: string): Promise<void> {
+  const db = s.db
+  const row = await getDocumentRow(s, id)
   await db.batch([
     db.prepare("UPDATE documents SET share_token = NULL WHERE id = ?").bind(id),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: `${row.kind}.unshare`,
       entity: row.kind,
@@ -871,16 +885,15 @@ export async function documentByToken(db: D1Database, token: string): Promise<Do
 }
 
 /** Issued invoices the customer can still pay, for the payment dialog and credit notes. */
-export async function openInvoices(
-  db: D1Database,
-  customerId?: string
-): Promise<Array<DocumentSummary>> {
+export async function openInvoices(s: Scope, customerId?: string): Promise<Array<DocumentSummary>> {
+  const db = s.db
   const { results } = await db
     .prepare(
-      `SELECT * FROM documents WHERE kind = 'invoice' AND status IN ('sent', 'partial', 'overdue')
+      `SELECT * FROM documents WHERE business_id = ? AND kind = 'invoice'
+         AND status IN ('sent', 'partial', 'overdue')
        ${customerId ? "AND customer_id = ?" : ""} ORDER BY issue_date, created_at LIMIT 500`
     )
-    .bind(...(customerId ? [customerId] : []))
+    .bind(s.bid, ...(customerId ? [customerId] : []))
     .all<DocumentRow>()
   return results.map(toSummary)
 }

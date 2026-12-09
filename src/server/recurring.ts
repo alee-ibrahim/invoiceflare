@@ -15,6 +15,7 @@ import { dueRuns, nextRun } from "@/lib/schedule"
 import { computeTotals } from "@/lib/totals"
 import { auditStatement } from "./audit"
 import { newId, now } from "./db"
+import type { Scope } from "./db"
 import { createDocument } from "./documents"
 import { notFound } from "./errors"
 import { createExpense } from "./expenses"
@@ -103,9 +104,13 @@ function toDetail(row: RecurringRow): RecurringDetail {
 const SELECT = `SELECT r.*, c.name AS party FROM recurring r
   LEFT JOIN customers c ON r.kind <> 'expense' AND c.id = json_extract(r.template, '$.customerId')`
 
-export async function listRecurring(db: D1Database): Promise<Array<RecurringSummary>> {
+export async function listRecurring(s: Scope): Promise<Array<RecurringSummary>> {
+  const db = s.db
   const { results } = await db
-    .prepare(`${SELECT} ORDER BY r.active DESC, r.next_date IS NULL, r.next_date, r.name`)
+    .prepare(
+      `${SELECT} WHERE r.business_id = ? ORDER BY r.active DESC, r.next_date IS NULL, r.next_date, r.name`
+    )
+    .bind(s.bid)
     .all<RecurringRow>()
   return results.map((r) => {
     const { template: _t, ...summary } = toDetail(r)
@@ -113,8 +118,12 @@ export async function listRecurring(db: D1Database): Promise<Array<RecurringSumm
   })
 }
 
-export async function getRecurring(db: D1Database, id: string): Promise<RecurringDetail> {
-  const row = await db.prepare(`${SELECT} WHERE r.id = ?`).bind(id).first<RecurringRow>()
+export async function getRecurring(s: Scope, id: string): Promise<RecurringDetail> {
+  const db = s.db
+  const row = await db
+    .prepare(`${SELECT} WHERE r.id = ? AND r.business_id = ?`)
+    .bind(id, s.bid)
+    .first<RecurringRow>()
   if (!row) throw notFound("That schedule")
   return toDetail(row)
 }
@@ -133,22 +142,23 @@ function firstRun(input: RecurringInput, today: string, keepFrom?: string | null
 }
 
 export async function saveRecurring(
-  db: D1Database,
+  s: Scope,
   id: string | null,
   input: RecurringInput,
   by: string,
   today: string
 ): Promise<string> {
+  const db = s.db
   const t = now()
   if (input.kind !== "expense") {
     const customer = await db
-      .prepare("SELECT id FROM customers WHERE id = ?")
-      .bind(input.template.customerId)
+      .prepare("SELECT id FROM customers WHERE id = ? AND business_id = ?")
+      .bind(input.template.customerId, s.bid)
       .first()
     if (!customer) throw notFound("That customer")
   }
   if (id) {
-    const before = await getRecurring(db, id)
+    const before = await getRecurring(s, id)
     const next = input.active ? firstRun(input, today) : null
     await db.batch([
       db
@@ -170,7 +180,7 @@ export async function saveRecurring(
           t,
           id
         ),
-      auditStatement(db, {
+      auditStatement(s, {
         actor: by,
         action: "recurring.update",
         entity: "recurring",
@@ -184,11 +194,13 @@ export async function saveRecurring(
   await db.batch([
     db
       .prepare(
-        `INSERT INTO recurring (id, kind, name, frequency, every, start_date, end_date, next_date, action,
-          template, active, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO recurring (id, business_id, kind, name, frequency, every, start_date, end_date,
+          next_date, action, template, active, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         newIdValue,
+        s.bid,
         input.kind,
         input.name,
         input.frequency,
@@ -203,7 +215,7 @@ export async function saveRecurring(
         t,
         t
       ),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: "recurring.create",
       entity: "recurring",
@@ -214,11 +226,12 @@ export async function saveRecurring(
   return newIdValue
 }
 
-export async function deleteRecurring(db: D1Database, id: string, by: string): Promise<void> {
-  const r = await getRecurring(db, id)
+export async function deleteRecurring(s: Scope, id: string, by: string): Promise<void> {
+  const db = s.db
+  const r = await getRecurring(s, id)
   await db.batch([
     db.prepare("DELETE FROM recurring WHERE id = ?").bind(id),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: "recurring.delete",
       entity: "recurring",
@@ -241,10 +254,11 @@ export interface CreatedByRun {
  * past each run first, so that a failure never creates the same run twice.
  */
 export async function runSchedule(
-  db: D1Database,
+  s: Scope,
   schedule: RecurringDetail,
   today: string
 ): Promise<Array<CreatedByRun>> {
+  const db = s.db
   if (!schedule.active || !schedule.nextDate) return []
   const runs = dueRuns(
     {
@@ -279,11 +293,11 @@ export async function runSchedule(
       let id: string
       if (schedule.kind === "expense") {
         const t = schedule.template as RecurringExpenseTemplate
-        id = await createExpense(db, { ...t, date }, "cron", schedule.id)
+        id = await createExpense(s, { ...t, date }, "cron", schedule.id)
       } else {
         const t = schedule.template as RecurringDocumentTemplate
         id = await createDocument(
-          db,
+          s,
           schedule.kind,
           {
             customerId: t.customerId,
@@ -320,7 +334,7 @@ export async function runSchedule(
         db
           .prepare("UPDATE recurring SET last_error = ? WHERE id = ?")
           .bind(message.slice(0, 500), schedule.id),
-        auditStatement(db, {
+        auditStatement(s, {
           actor: "cron",
           action: "recurring.failed",
           entity: "recurring",
@@ -331,16 +345,19 @@ export async function runSchedule(
       break
     }
   }
-  if (schedule.endDate && runs.length && !(await getRecurring(db, schedule.id)).nextDate) {
+  if (schedule.endDate && runs.length && !(await getRecurring(s, schedule.id)).nextDate) {
     await db.prepare("UPDATE recurring SET active = 0 WHERE id = ?").bind(schedule.id).run()
   }
   return created
 }
 
-export async function dueSchedules(db: D1Database, today: string): Promise<Array<RecurringDetail>> {
+export async function dueSchedules(s: Scope, today: string): Promise<Array<RecurringDetail>> {
+  const db = s.db
   const { results } = await db
-    .prepare(`${SELECT} WHERE r.active = 1 AND r.next_date IS NOT NULL AND r.next_date <= ?`)
-    .bind(today)
+    .prepare(
+      `${SELECT} WHERE r.business_id = ? AND r.active = 1 AND r.next_date IS NOT NULL AND r.next_date <= ?`
+    )
+    .bind(s.bid, today)
     .all<RecurringRow>()
   return results.map(toDetail)
 }

@@ -18,7 +18,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { createDocumentFn, issueDocumentFn, openInvoicesFn, updateDocumentFn } from "@/functions"
-import { useAppInfo } from "@/hooks/use-app-info"
+import { useAppInfo, useBusiness } from "@/hooks/use-app-info"
 import { addDays, formatDay } from "@/lib/dates"
 import { RATE_PRESETS } from "@/lib/mira"
 import {
@@ -123,6 +123,7 @@ export function DocumentEditor({
   initialCustomerId?: string
   initialInvoiceId?: string
 }) {
+  const business = useBusiness()
   const info = useAppInfo()
   const navigate = useNavigate()
   const router = useRouter()
@@ -183,14 +184,14 @@ export function DocumentEditor({
   React.useEffect(() => {
     if (kind !== "credit_note" || !customerId) return
     let cancelled = false
-    openInvoicesFn({ data: { customerId } }).then(
+    openInvoicesFn({ data: { business, customerId } }).then(
       (rows) => !cancelled && setInvoices(rows),
       () => undefined
     )
     return () => {
       cancelled = true
     }
-  }, [kind, customerId])
+  }, [business, kind, customerId])
 
   const creditedInvoice = invoices.find((i) => i.id === creditedInvoiceId)
   // A credit note is always in its invoice's currency.
@@ -254,12 +255,12 @@ export function DocumentEditor({
     setSaving(true)
     try {
       let id = existing?.id
-      if (id) await updateDocumentFn({ data: { id, document } })
-      else id = await createDocumentFn({ data: { kind, document } })
-      if (issue) await issueDocumentFn({ data: { id } })
+      if (id) await updateDocumentFn({ data: { business, id, document } })
+      else id = await createDocumentFn({ data: { business, kind, document } })
+      if (issue) await issueDocumentFn({ data: { business, id } })
       toast.success(issue ? `${label.one} issued` : "Draft saved")
       await router.invalidate()
-      void navigate({ to: DETAIL_PATHS[kind], params: { id } })
+      void navigate({ from: "/b/$business", to: DETAIL_PATHS[kind], params: { id } })
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save.")
     } finally {
@@ -341,7 +342,13 @@ export function DocumentEditor({
                       size="icon"
                       aria-label="New customer"
                       nativeButton={false}
-                      render={<Link to="/customers/new" search={{ back: kind }} />}
+                      render={
+                        <Link
+                          from="/b/$business"
+                          to="/b/$business/customers/new"
+                          search={{ back: kind }}
+                        />
+                      }
                     >
                       <UserPlusIcon />
                     </Button>

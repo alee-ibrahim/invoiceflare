@@ -6,6 +6,8 @@ import type { Business } from "./business"
 import { getBusiness } from "./business"
 import { customerStatement, defaultRecipients, getCustomer } from "./customers"
 import { now } from "./db"
+import type { Scope } from "./db"
+import type { SettingsEnv } from "./settings"
 import type { DocumentDetail } from "./documents"
 import { ensureShareToken, getDocument, issueDocument } from "./documents"
 import type { EmailEnv } from "./email"
@@ -13,8 +15,6 @@ import { emailProblem, mailHtml, sendMail } from "./email"
 import { invalid } from "./errors"
 import { documentPdf, statementPdf } from "./pdf"
 import type { PdfAssets } from "./pdf"
-import type { SettingsEnv } from "./settings"
-import { publicHost } from "./settings"
 
 export interface AppEnv extends EmailEnv, SettingsEnv {
   DB: D1Database
@@ -30,9 +30,8 @@ export async function pdfAssets(bucket: R2Bucket, business: Business): Promise<P
   }
 }
 
-export async function renderDocumentPdf(env: AppEnv, doc: DocumentDetail, business?: Business) {
-  const b = business ?? (await getBusiness(env.DB))
-  return documentPdf(b, doc, await pdfAssets(env.FILES, b))
+export async function renderDocumentPdf(env: AppEnv, doc: DocumentDetail, business: Business) {
+  return documentPdf(business, doc, await pdfAssets(env.FILES, business))
 }
 
 /** "Palm-Thatch-Trading-INV-2026-0007.pdf". */
@@ -42,17 +41,6 @@ export function pdfFilename(
 ) {
   const base = `${business.name || "invoiceflare"}-${doc.number ?? `draft-${doc.kind}`}`
   return `${base.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/-+/g, "-")}.pdf`
-}
-
-/** Where public links point. In local development, the request's own origin. */
-export function linkOrigin(env: SettingsEnv, requestUrl?: URL): string {
-  if (
-    requestUrl &&
-    (requestUrl.hostname === "localhost" || requestUrl.hostname.endsWith(".localhost"))
-  ) {
-    return requestUrl.origin
-  }
-  return `https://${publicHost(env)}`
 }
 
 export const shareUrl = (origin: string, token: string) => `${origin}/s/${token}`
@@ -98,23 +86,25 @@ export interface SendRequest {
  */
 export async function sendDocument(
   env: AppEnv,
+  s: Scope,
   request: SendRequest,
   by: string,
   today: string,
   origin: string
 ): Promise<void> {
-  const business = await getBusiness(env.DB)
+  const business = await getBusiness(s)
   const problem = emailProblem(env, business)
   if (problem) throw invalid(problem)
-  await issueDocument(env.DB, request.id, by, today)
-  const token = await ensureShareToken(env.DB, request.id)
-  const doc = await getDocument(env.DB, request.id)
+  await issueDocument(s, request.id, by, today)
+  const token = await ensureShareToken(s, request.id)
+  const doc = await getDocument(s, request.id)
   if (doc.status === "void") throw invalid("This document is void.")
   const pdf = await renderDocumentPdf(env, doc, business)
   const link = shareUrl(origin, token)
   await sendMail(
     {
-      db: env.DB,
+      db: s.db,
+      bid: s.bid,
       env,
       business,
       sentBy: by,
@@ -138,17 +128,21 @@ export async function sendDocument(
       ],
     }
   )
-  await env.DB.prepare("UPDATE documents SET sent_at = ? WHERE id = ?").bind(now(), doc.id).run()
+  await s.db
+    .prepare("UPDATE documents SET sent_at = ? WHERE id = ? AND business_id = ?")
+    .bind(now(), doc.id, s.bid)
+    .run()
 }
 
 /** The recipients the send dialog starts with. */
-export async function documentRecipients(db: D1Database, doc: DocumentDetail) {
-  const customer = await getCustomer(db, doc.customerId)
+export async function documentRecipients(s: Scope, doc: DocumentDetail) {
+  const customer = await getCustomer(s, doc.customerId)
   return defaultRecipients(customer, customer.contacts, doc.kind === "quote" ? "quote" : "invoice")
 }
 
 export async function sendStatement(
   env: AppEnv,
+  s: Scope,
   input: {
     customerId: string
     from: string
@@ -159,12 +153,20 @@ export async function sendStatement(
   },
   by: string
 ): Promise<void> {
-  const business = await getBusiness(env.DB)
-  const statement = await customerStatement(env.DB, input.customerId, input.from, input.to)
+  const business = await getBusiness(s)
+  const statement = await customerStatement(s, input.customerId, input.from, input.to)
   const pdf = await statementPdf(business, statement, await pdfAssets(env.FILES, business))
   const subject = `Statement of account from ${business.name || "us"} (${formatDay(input.from)} to ${formatDay(input.to)})`
   await sendMail(
-    { db: env.DB, env, business, sentBy: by, customerId: input.customerId, kind: "statement" },
+    {
+      db: s.db,
+      bid: s.bid,
+      env,
+      business,
+      sentBy: by,
+      customerId: input.customerId,
+      kind: "statement",
+    },
     {
       to: input.recipients,
       cc: input.cc,
@@ -183,13 +185,18 @@ export async function sendStatement(
 }
 
 /** An overdue reminder, from the cron. Recipients are the contacts flagged for reminders. */
-export async function sendReminder(env: AppEnv, documentId: string, origin: string): Promise<void> {
-  const business = await getBusiness(env.DB)
-  const doc = await getDocument(env.DB, documentId)
-  const customer = await getCustomer(env.DB, doc.customerId)
+export async function sendReminder(
+  env: AppEnv,
+  s: Scope,
+  documentId: string,
+  origin: string
+): Promise<void> {
+  const business = await getBusiness(s)
+  const doc = await getDocument(s, documentId)
+  const customer = await getCustomer(s, doc.customerId)
   const to = defaultRecipients(customer, customer.contacts, "reminder")
   if (!to.length) throw invalid(`${customer.name} has no email address for reminders.`)
-  const token = await ensureShareToken(env.DB, documentId)
+  const token = await ensureShareToken(s, documentId)
   const link = shareUrl(origin, token)
   const pdf = await renderDocumentPdf(env, doc, business)
   const message = [
@@ -200,7 +207,8 @@ export async function sendReminder(env: AppEnv, documentId: string, origin: stri
   ].join("\n\n")
   await sendMail(
     {
-      db: env.DB,
+      db: s.db,
+      bid: s.bid,
       env,
       business,
       sentBy: "cron",

@@ -48,7 +48,7 @@ const NAV: Array<{ label: string; items: Array<NavItem> }> = [
     label: "Overview",
     items: [
       {
-        to: "/",
+        to: "/b/$business",
         label: "Dashboard",
         icon: LayoutDashboardIcon,
         permission: "app.read",
@@ -59,34 +59,74 @@ const NAV: Array<{ label: string; items: Array<NavItem> }> = [
   {
     label: "Sales",
     items: [
-      { to: "/invoices", label: "Invoices", icon: FileTextIcon, permission: "app.read" },
-      { to: "/quotes", label: "Quotes", icon: ScrollTextIcon, permission: "app.read" },
-      { to: "/credit-notes", label: "Credit notes", icon: FileMinusIcon, permission: "app.read" },
-      { to: "/payments", label: "Payments", icon: BanknoteIcon, permission: "app.read" },
-      { to: "/customers", label: "Customers", icon: UsersRoundIcon, permission: "app.read" },
+      {
+        to: "/b/$business/invoices",
+        label: "Invoices",
+        icon: FileTextIcon,
+        permission: "app.read",
+      },
+      { to: "/b/$business/quotes", label: "Quotes", icon: ScrollTextIcon, permission: "app.read" },
+      {
+        to: "/b/$business/credit-notes",
+        label: "Credit notes",
+        icon: FileMinusIcon,
+        permission: "app.read",
+      },
+      {
+        to: "/b/$business/payments",
+        label: "Payments",
+        icon: BanknoteIcon,
+        permission: "app.read",
+      },
+      {
+        to: "/b/$business/customers",
+        label: "Customers",
+        icon: UsersRoundIcon,
+        permission: "app.read",
+      },
     ],
   },
   {
     label: "Spending",
     items: [
-      { to: "/expenses", label: "Expenses", icon: ReceiptIcon, permission: "app.read" },
-      { to: "/recurring", label: "Recurring", icon: RepeatIcon, permission: "app.read" },
+      { to: "/b/$business/expenses", label: "Expenses", icon: ReceiptIcon, permission: "app.read" },
+      {
+        to: "/b/$business/recurring",
+        label: "Recurring",
+        icon: RepeatIcon,
+        permission: "app.read",
+      },
     ],
   },
   {
     label: "Tax and reports",
     items: [
-      { to: "/mira", label: "MIRA GST", icon: LandmarkIcon, permission: "reports.read" },
-      { to: "/reports", label: "Reports", icon: BarChart3Icon, permission: "reports.read" },
+      {
+        to: "/b/$business/mira",
+        label: "MIRA GST",
+        icon: LandmarkIcon,
+        permission: "reports.read",
+      },
+      {
+        to: "/b/$business/reports",
+        label: "Reports",
+        icon: BarChart3Icon,
+        permission: "reports.read",
+      },
     ],
   },
   {
     label: "Admin",
     items: [
-      { to: "/import", label: "Import", icon: FileInputIcon, permission: "import.run" },
-      { to: "/settings", label: "Settings", icon: SettingsIcon, permission: "settings.write" },
-      { to: "/users", label: "Users", icon: UsersIcon, permission: "users.manage" },
-      { to: "/audit", label: "Audit log", icon: HistoryIcon, permission: "audit.read" },
+      { to: "/b/$business/import", label: "Import", icon: FileInputIcon, permission: "import.run" },
+      {
+        to: "/b/$business/settings",
+        label: "Settings",
+        icon: SettingsIcon,
+        permission: "settings.write",
+      },
+      { to: "/b/$business/users", label: "Members", icon: UsersIcon, permission: "users.manage" },
+      { to: "/b/$business/audit", label: "Audit log", icon: HistoryIcon, permission: "audit.read" },
     ],
   },
 ]
@@ -105,7 +145,9 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton
               size="lg"
-              render={<Link to="/" onClick={() => setOpenMobile(false)} />}
+              render={
+                <Link from="/b/$business" to="/b/$business" onClick={() => setOpenMobile(false)} />
+              }
               tooltip="invoiceflare"
             >
               <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
@@ -135,7 +177,13 @@ export function AppSidebar() {
                       <SidebarMenuButton
                         isActive={active(item)}
                         tooltip={item.label}
-                        render={<Link to={item.to} onClick={() => setOpenMobile(false)} />}
+                        render={
+                          <Link
+                            from="/b/$business"
+                            to={item.to}
+                            onClick={() => setOpenMobile(false)}
+                          />
+                        }
                       >
                         <item.icon />
                         <span>{item.label}</span>

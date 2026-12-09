@@ -10,388 +10,403 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AuditRouteImport } from './routes/audit'
-import { Route as ExpensesRouteImport } from './routes/expenses'
-import { Route as ImportRouteImport } from './routes/import'
-import { Route as MiraRouteImport } from './routes/mira'
-import { Route as PaymentsRouteImport } from './routes/payments'
-import { Route as ReportsRouteImport } from './routes/reports'
-import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as UsersRouteImport } from './routes/users'
-import { Route as CreditNotesIndexRouteImport } from './routes/credit-notes/index'
-import { Route as CreditNotesNewRouteImport } from './routes/credit-notes/new'
-import { Route as CustomersIndexRouteImport } from './routes/customers/index'
-import { Route as CustomersNewRouteImport } from './routes/customers/new'
-import { Route as InvoicesIndexRouteImport } from './routes/invoices/index'
-import { Route as InvoicesNewRouteImport } from './routes/invoices/new'
-import { Route as QuotesIndexRouteImport } from './routes/quotes/index'
-import { Route as QuotesNewRouteImport } from './routes/quotes/new'
-import { Route as RecurringIndexRouteImport } from './routes/recurring/index'
-import { Route as RecurringIdRouteImport } from './routes/recurring/$id'
-import { Route as RecurringNewRouteImport } from './routes/recurring/new'
-import { Route as CreditNotesIdIndexRouteImport } from './routes/credit-notes/$id.index'
-import { Route as CreditNotesIdEditRouteImport } from './routes/credit-notes/$id.edit'
-import { Route as CustomersIdIndexRouteImport } from './routes/customers/$id.index'
-import { Route as CustomersIdEditRouteImport } from './routes/customers/$id.edit'
-import { Route as InvoicesIdIndexRouteImport } from './routes/invoices/$id.index'
-import { Route as InvoicesIdEditRouteImport } from './routes/invoices/$id.edit'
-import { Route as QuotesIdIndexRouteImport } from './routes/quotes/$id.index'
-import { Route as QuotesIdEditRouteImport } from './routes/quotes/$id.edit'
+import { Route as BusinessesRouteImport } from './routes/businesses'
+import { Route as BBusinessRouteRouteImport } from './routes/b/$business/route'
+import { Route as BBusinessIndexRouteImport } from './routes/b/$business/index'
+import { Route as BBusinessAuditRouteImport } from './routes/b/$business/audit'
+import { Route as BBusinessExpensesRouteImport } from './routes/b/$business/expenses'
+import { Route as BBusinessImportRouteImport } from './routes/b/$business/import'
+import { Route as BBusinessMiraRouteImport } from './routes/b/$business/mira'
+import { Route as BBusinessPaymentsRouteImport } from './routes/b/$business/payments'
+import { Route as BBusinessReportsRouteImport } from './routes/b/$business/reports'
+import { Route as BBusinessSettingsRouteImport } from './routes/b/$business/settings'
+import { Route as BBusinessUsersRouteImport } from './routes/b/$business/users'
+import { Route as BBusinessCreditNotesIndexRouteImport } from './routes/b/$business/credit-notes/index'
+import { Route as BBusinessCreditNotesNewRouteImport } from './routes/b/$business/credit-notes/new'
+import { Route as BBusinessCustomersIndexRouteImport } from './routes/b/$business/customers/index'
+import { Route as BBusinessCustomersNewRouteImport } from './routes/b/$business/customers/new'
+import { Route as BBusinessInvoicesIndexRouteImport } from './routes/b/$business/invoices/index'
+import { Route as BBusinessInvoicesNewRouteImport } from './routes/b/$business/invoices/new'
+import { Route as BBusinessQuotesIndexRouteImport } from './routes/b/$business/quotes/index'
+import { Route as BBusinessQuotesNewRouteImport } from './routes/b/$business/quotes/new'
+import { Route as BBusinessRecurringIndexRouteImport } from './routes/b/$business/recurring/index'
+import { Route as BBusinessRecurringIdRouteImport } from './routes/b/$business/recurring/$id'
+import { Route as BBusinessRecurringNewRouteImport } from './routes/b/$business/recurring/new'
+import { Route as BBusinessCreditNotesIdIndexRouteImport } from './routes/b/$business/credit-notes/$id.index'
+import { Route as BBusinessCreditNotesIdEditRouteImport } from './routes/b/$business/credit-notes/$id.edit'
+import { Route as BBusinessCustomersIdIndexRouteImport } from './routes/b/$business/customers/$id.index'
+import { Route as BBusinessCustomersIdEditRouteImport } from './routes/b/$business/customers/$id.edit'
+import { Route as BBusinessInvoicesIdIndexRouteImport } from './routes/b/$business/invoices/$id.index'
+import { Route as BBusinessInvoicesIdEditRouteImport } from './routes/b/$business/invoices/$id.edit'
+import { Route as BBusinessQuotesIdIndexRouteImport } from './routes/b/$business/quotes/$id.index'
+import { Route as BBusinessQuotesIdEditRouteImport } from './routes/b/$business/quotes/$id.edit'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuditRoute = AuditRouteImport.update({
+const BusinessesRoute = BusinessesRouteImport.update({
+  id: '/businesses',
+  path: '/businesses',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BBusinessRouteRoute = BBusinessRouteRouteImport.update({
+  id: '/b/$business',
+  path: '/b/$business',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BBusinessIndexRoute = BBusinessIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => BBusinessRouteRoute,
+} as any)
+const BBusinessAuditRoute = BBusinessAuditRouteImport.update({
   id: '/audit',
   path: '/audit',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const ExpensesRoute = ExpensesRouteImport.update({
+const BBusinessExpensesRoute = BBusinessExpensesRouteImport.update({
   id: '/expenses',
   path: '/expenses',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const ImportRoute = ImportRouteImport.update({
+const BBusinessImportRoute = BBusinessImportRouteImport.update({
   id: '/import',
   path: '/import',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const MiraRoute = MiraRouteImport.update({
+const BBusinessMiraRoute = BBusinessMiraRouteImport.update({
   id: '/mira',
   path: '/mira',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const PaymentsRoute = PaymentsRouteImport.update({
+const BBusinessPaymentsRoute = BBusinessPaymentsRouteImport.update({
   id: '/payments',
   path: '/payments',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const ReportsRoute = ReportsRouteImport.update({
+const BBusinessReportsRoute = BBusinessReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const SettingsRoute = SettingsRouteImport.update({
+const BBusinessSettingsRoute = BBusinessSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const UsersRoute = UsersRouteImport.update({
+const BBusinessUsersRoute = BBusinessUsersRouteImport.update({
   id: '/users',
   path: '/users',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const CreditNotesIndexRoute = CreditNotesIndexRouteImport.update({
-  id: '/credit-notes/',
-  path: '/credit-notes/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CreditNotesNewRoute = CreditNotesNewRouteImport.update({
+const BBusinessCreditNotesIndexRoute =
+  BBusinessCreditNotesIndexRouteImport.update({
+    id: '/credit-notes/',
+    path: '/credit-notes/',
+    getParentRoute: () => BBusinessRouteRoute,
+  } as any)
+const BBusinessCreditNotesNewRoute = BBusinessCreditNotesNewRouteImport.update({
   id: '/credit-notes/new',
   path: '/credit-notes/new',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const CustomersIndexRoute = CustomersIndexRouteImport.update({
+const BBusinessCustomersIndexRoute = BBusinessCustomersIndexRouteImport.update({
   id: '/customers/',
   path: '/customers/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const CustomersNewRoute = CustomersNewRouteImport.update({
+const BBusinessCustomersNewRoute = BBusinessCustomersNewRouteImport.update({
   id: '/customers/new',
   path: '/customers/new',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const InvoicesIndexRoute = InvoicesIndexRouteImport.update({
+const BBusinessInvoicesIndexRoute = BBusinessInvoicesIndexRouteImport.update({
   id: '/invoices/',
   path: '/invoices/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const InvoicesNewRoute = InvoicesNewRouteImport.update({
+const BBusinessInvoicesNewRoute = BBusinessInvoicesNewRouteImport.update({
   id: '/invoices/new',
   path: '/invoices/new',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const QuotesIndexRoute = QuotesIndexRouteImport.update({
+const BBusinessQuotesIndexRoute = BBusinessQuotesIndexRouteImport.update({
   id: '/quotes/',
   path: '/quotes/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const QuotesNewRoute = QuotesNewRouteImport.update({
+const BBusinessQuotesNewRoute = BBusinessQuotesNewRouteImport.update({
   id: '/quotes/new',
   path: '/quotes/new',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const RecurringIndexRoute = RecurringIndexRouteImport.update({
+const BBusinessRecurringIndexRoute = BBusinessRecurringIndexRouteImport.update({
   id: '/recurring/',
   path: '/recurring/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const RecurringIdRoute = RecurringIdRouteImport.update({
+const BBusinessRecurringIdRoute = BBusinessRecurringIdRouteImport.update({
   id: '/recurring/$id',
   path: '/recurring/$id',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const RecurringNewRoute = RecurringNewRouteImport.update({
+const BBusinessRecurringNewRoute = BBusinessRecurringNewRouteImport.update({
   id: '/recurring/new',
   path: '/recurring/new',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const CreditNotesIdIndexRoute = CreditNotesIdIndexRouteImport.update({
-  id: '/credit-notes/$id/',
-  path: '/credit-notes/$id/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CreditNotesIdEditRoute = CreditNotesIdEditRouteImport.update({
-  id: '/credit-notes/$id/edit',
-  path: '/credit-notes/$id/edit',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CustomersIdIndexRoute = CustomersIdIndexRouteImport.update({
-  id: '/customers/$id/',
-  path: '/customers/$id/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CustomersIdEditRoute = CustomersIdEditRouteImport.update({
-  id: '/customers/$id/edit',
-  path: '/customers/$id/edit',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InvoicesIdIndexRoute = InvoicesIdIndexRouteImport.update({
-  id: '/invoices/$id/',
-  path: '/invoices/$id/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InvoicesIdEditRoute = InvoicesIdEditRouteImport.update({
+const BBusinessCreditNotesIdIndexRoute =
+  BBusinessCreditNotesIdIndexRouteImport.update({
+    id: '/credit-notes/$id/',
+    path: '/credit-notes/$id/',
+    getParentRoute: () => BBusinessRouteRoute,
+  } as any)
+const BBusinessCreditNotesIdEditRoute =
+  BBusinessCreditNotesIdEditRouteImport.update({
+    id: '/credit-notes/$id/edit',
+    path: '/credit-notes/$id/edit',
+    getParentRoute: () => BBusinessRouteRoute,
+  } as any)
+const BBusinessCustomersIdIndexRoute =
+  BBusinessCustomersIdIndexRouteImport.update({
+    id: '/customers/$id/',
+    path: '/customers/$id/',
+    getParentRoute: () => BBusinessRouteRoute,
+  } as any)
+const BBusinessCustomersIdEditRoute =
+  BBusinessCustomersIdEditRouteImport.update({
+    id: '/customers/$id/edit',
+    path: '/customers/$id/edit',
+    getParentRoute: () => BBusinessRouteRoute,
+  } as any)
+const BBusinessInvoicesIdIndexRoute =
+  BBusinessInvoicesIdIndexRouteImport.update({
+    id: '/invoices/$id/',
+    path: '/invoices/$id/',
+    getParentRoute: () => BBusinessRouteRoute,
+  } as any)
+const BBusinessInvoicesIdEditRoute = BBusinessInvoicesIdEditRouteImport.update({
   id: '/invoices/$id/edit',
   path: '/invoices/$id/edit',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const QuotesIdIndexRoute = QuotesIdIndexRouteImport.update({
+const BBusinessQuotesIdIndexRoute = BBusinessQuotesIdIndexRouteImport.update({
   id: '/quotes/$id/',
   path: '/quotes/$id/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
-const QuotesIdEditRoute = QuotesIdEditRouteImport.update({
+const BBusinessQuotesIdEditRoute = BBusinessQuotesIdEditRouteImport.update({
   id: '/quotes/$id/edit',
   path: '/quotes/$id/edit',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => BBusinessRouteRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/audit': typeof AuditRoute
-  '/expenses': typeof ExpensesRoute
-  '/import': typeof ImportRoute
-  '/mira': typeof MiraRoute
-  '/payments': typeof PaymentsRoute
-  '/reports': typeof ReportsRoute
-  '/settings': typeof SettingsRoute
-  '/users': typeof UsersRoute
-  '/credit-notes/new': typeof CreditNotesNewRoute
-  '/customers/new': typeof CustomersNewRoute
-  '/invoices/new': typeof InvoicesNewRoute
-  '/quotes/new': typeof QuotesNewRoute
-  '/recurring/$id': typeof RecurringIdRoute
-  '/recurring/new': typeof RecurringNewRoute
-  '/credit-notes/': typeof CreditNotesIndexRoute
-  '/customers/': typeof CustomersIndexRoute
-  '/invoices/': typeof InvoicesIndexRoute
-  '/quotes/': typeof QuotesIndexRoute
-  '/recurring/': typeof RecurringIndexRoute
-  '/credit-notes/$id/edit': typeof CreditNotesIdEditRoute
-  '/customers/$id/edit': typeof CustomersIdEditRoute
-  '/invoices/$id/edit': typeof InvoicesIdEditRoute
-  '/quotes/$id/edit': typeof QuotesIdEditRoute
-  '/credit-notes/$id/': typeof CreditNotesIdIndexRoute
-  '/customers/$id/': typeof CustomersIdIndexRoute
-  '/invoices/$id/': typeof InvoicesIdIndexRoute
-  '/quotes/$id/': typeof QuotesIdIndexRoute
+  '/businesses': typeof BusinessesRoute
+  '/b/$business': typeof BBusinessRouteRouteWithChildren
+  '/b/$business/audit': typeof BBusinessAuditRoute
+  '/b/$business/expenses': typeof BBusinessExpensesRoute
+  '/b/$business/import': typeof BBusinessImportRoute
+  '/b/$business/mira': typeof BBusinessMiraRoute
+  '/b/$business/payments': typeof BBusinessPaymentsRoute
+  '/b/$business/reports': typeof BBusinessReportsRoute
+  '/b/$business/settings': typeof BBusinessSettingsRoute
+  '/b/$business/users': typeof BBusinessUsersRoute
+  '/b/$business/': typeof BBusinessIndexRoute
+  '/b/$business/credit-notes/new': typeof BBusinessCreditNotesNewRoute
+  '/b/$business/customers/new': typeof BBusinessCustomersNewRoute
+  '/b/$business/invoices/new': typeof BBusinessInvoicesNewRoute
+  '/b/$business/quotes/new': typeof BBusinessQuotesNewRoute
+  '/b/$business/recurring/$id': typeof BBusinessRecurringIdRoute
+  '/b/$business/recurring/new': typeof BBusinessRecurringNewRoute
+  '/b/$business/credit-notes/': typeof BBusinessCreditNotesIndexRoute
+  '/b/$business/customers/': typeof BBusinessCustomersIndexRoute
+  '/b/$business/invoices/': typeof BBusinessInvoicesIndexRoute
+  '/b/$business/quotes/': typeof BBusinessQuotesIndexRoute
+  '/b/$business/recurring/': typeof BBusinessRecurringIndexRoute
+  '/b/$business/credit-notes/$id/edit': typeof BBusinessCreditNotesIdEditRoute
+  '/b/$business/customers/$id/edit': typeof BBusinessCustomersIdEditRoute
+  '/b/$business/invoices/$id/edit': typeof BBusinessInvoicesIdEditRoute
+  '/b/$business/quotes/$id/edit': typeof BBusinessQuotesIdEditRoute
+  '/b/$business/credit-notes/$id/': typeof BBusinessCreditNotesIdIndexRoute
+  '/b/$business/customers/$id/': typeof BBusinessCustomersIdIndexRoute
+  '/b/$business/invoices/$id/': typeof BBusinessInvoicesIdIndexRoute
+  '/b/$business/quotes/$id/': typeof BBusinessQuotesIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/audit': typeof AuditRoute
-  '/expenses': typeof ExpensesRoute
-  '/import': typeof ImportRoute
-  '/mira': typeof MiraRoute
-  '/payments': typeof PaymentsRoute
-  '/reports': typeof ReportsRoute
-  '/settings': typeof SettingsRoute
-  '/users': typeof UsersRoute
-  '/credit-notes/new': typeof CreditNotesNewRoute
-  '/customers/new': typeof CustomersNewRoute
-  '/invoices/new': typeof InvoicesNewRoute
-  '/quotes/new': typeof QuotesNewRoute
-  '/recurring/$id': typeof RecurringIdRoute
-  '/recurring/new': typeof RecurringNewRoute
-  '/credit-notes': typeof CreditNotesIndexRoute
-  '/customers': typeof CustomersIndexRoute
-  '/invoices': typeof InvoicesIndexRoute
-  '/quotes': typeof QuotesIndexRoute
-  '/recurring': typeof RecurringIndexRoute
-  '/credit-notes/$id/edit': typeof CreditNotesIdEditRoute
-  '/customers/$id/edit': typeof CustomersIdEditRoute
-  '/invoices/$id/edit': typeof InvoicesIdEditRoute
-  '/quotes/$id/edit': typeof QuotesIdEditRoute
-  '/credit-notes/$id': typeof CreditNotesIdIndexRoute
-  '/customers/$id': typeof CustomersIdIndexRoute
-  '/invoices/$id': typeof InvoicesIdIndexRoute
-  '/quotes/$id': typeof QuotesIdIndexRoute
+  '/businesses': typeof BusinessesRoute
+  '/b/$business/audit': typeof BBusinessAuditRoute
+  '/b/$business/expenses': typeof BBusinessExpensesRoute
+  '/b/$business/import': typeof BBusinessImportRoute
+  '/b/$business/mira': typeof BBusinessMiraRoute
+  '/b/$business/payments': typeof BBusinessPaymentsRoute
+  '/b/$business/reports': typeof BBusinessReportsRoute
+  '/b/$business/settings': typeof BBusinessSettingsRoute
+  '/b/$business/users': typeof BBusinessUsersRoute
+  '/b/$business': typeof BBusinessIndexRoute
+  '/b/$business/credit-notes/new': typeof BBusinessCreditNotesNewRoute
+  '/b/$business/customers/new': typeof BBusinessCustomersNewRoute
+  '/b/$business/invoices/new': typeof BBusinessInvoicesNewRoute
+  '/b/$business/quotes/new': typeof BBusinessQuotesNewRoute
+  '/b/$business/recurring/$id': typeof BBusinessRecurringIdRoute
+  '/b/$business/recurring/new': typeof BBusinessRecurringNewRoute
+  '/b/$business/credit-notes': typeof BBusinessCreditNotesIndexRoute
+  '/b/$business/customers': typeof BBusinessCustomersIndexRoute
+  '/b/$business/invoices': typeof BBusinessInvoicesIndexRoute
+  '/b/$business/quotes': typeof BBusinessQuotesIndexRoute
+  '/b/$business/recurring': typeof BBusinessRecurringIndexRoute
+  '/b/$business/credit-notes/$id/edit': typeof BBusinessCreditNotesIdEditRoute
+  '/b/$business/customers/$id/edit': typeof BBusinessCustomersIdEditRoute
+  '/b/$business/invoices/$id/edit': typeof BBusinessInvoicesIdEditRoute
+  '/b/$business/quotes/$id/edit': typeof BBusinessQuotesIdEditRoute
+  '/b/$business/credit-notes/$id': typeof BBusinessCreditNotesIdIndexRoute
+  '/b/$business/customers/$id': typeof BBusinessCustomersIdIndexRoute
+  '/b/$business/invoices/$id': typeof BBusinessInvoicesIdIndexRoute
+  '/b/$business/quotes/$id': typeof BBusinessQuotesIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/audit': typeof AuditRoute
-  '/expenses': typeof ExpensesRoute
-  '/import': typeof ImportRoute
-  '/mira': typeof MiraRoute
-  '/payments': typeof PaymentsRoute
-  '/reports': typeof ReportsRoute
-  '/settings': typeof SettingsRoute
-  '/users': typeof UsersRoute
-  '/credit-notes/new': typeof CreditNotesNewRoute
-  '/customers/new': typeof CustomersNewRoute
-  '/invoices/new': typeof InvoicesNewRoute
-  '/quotes/new': typeof QuotesNewRoute
-  '/recurring/$id': typeof RecurringIdRoute
-  '/recurring/new': typeof RecurringNewRoute
-  '/credit-notes/': typeof CreditNotesIndexRoute
-  '/customers/': typeof CustomersIndexRoute
-  '/invoices/': typeof InvoicesIndexRoute
-  '/quotes/': typeof QuotesIndexRoute
-  '/recurring/': typeof RecurringIndexRoute
-  '/credit-notes/$id/edit': typeof CreditNotesIdEditRoute
-  '/customers/$id/edit': typeof CustomersIdEditRoute
-  '/invoices/$id/edit': typeof InvoicesIdEditRoute
-  '/quotes/$id/edit': typeof QuotesIdEditRoute
-  '/credit-notes/$id/': typeof CreditNotesIdIndexRoute
-  '/customers/$id/': typeof CustomersIdIndexRoute
-  '/invoices/$id/': typeof InvoicesIdIndexRoute
-  '/quotes/$id/': typeof QuotesIdIndexRoute
+  '/businesses': typeof BusinessesRoute
+  '/b/$business': typeof BBusinessRouteRouteWithChildren
+  '/b/$business/audit': typeof BBusinessAuditRoute
+  '/b/$business/expenses': typeof BBusinessExpensesRoute
+  '/b/$business/import': typeof BBusinessImportRoute
+  '/b/$business/mira': typeof BBusinessMiraRoute
+  '/b/$business/payments': typeof BBusinessPaymentsRoute
+  '/b/$business/reports': typeof BBusinessReportsRoute
+  '/b/$business/settings': typeof BBusinessSettingsRoute
+  '/b/$business/users': typeof BBusinessUsersRoute
+  '/b/$business/': typeof BBusinessIndexRoute
+  '/b/$business/credit-notes/new': typeof BBusinessCreditNotesNewRoute
+  '/b/$business/customers/new': typeof BBusinessCustomersNewRoute
+  '/b/$business/invoices/new': typeof BBusinessInvoicesNewRoute
+  '/b/$business/quotes/new': typeof BBusinessQuotesNewRoute
+  '/b/$business/recurring/$id': typeof BBusinessRecurringIdRoute
+  '/b/$business/recurring/new': typeof BBusinessRecurringNewRoute
+  '/b/$business/credit-notes/': typeof BBusinessCreditNotesIndexRoute
+  '/b/$business/customers/': typeof BBusinessCustomersIndexRoute
+  '/b/$business/invoices/': typeof BBusinessInvoicesIndexRoute
+  '/b/$business/quotes/': typeof BBusinessQuotesIndexRoute
+  '/b/$business/recurring/': typeof BBusinessRecurringIndexRoute
+  '/b/$business/credit-notes/$id/edit': typeof BBusinessCreditNotesIdEditRoute
+  '/b/$business/customers/$id/edit': typeof BBusinessCustomersIdEditRoute
+  '/b/$business/invoices/$id/edit': typeof BBusinessInvoicesIdEditRoute
+  '/b/$business/quotes/$id/edit': typeof BBusinessQuotesIdEditRoute
+  '/b/$business/credit-notes/$id/': typeof BBusinessCreditNotesIdIndexRoute
+  '/b/$business/customers/$id/': typeof BBusinessCustomersIdIndexRoute
+  '/b/$business/invoices/$id/': typeof BBusinessInvoicesIdIndexRoute
+  '/b/$business/quotes/$id/': typeof BBusinessQuotesIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/audit'
-    | '/expenses'
-    | '/import'
-    | '/mira'
-    | '/payments'
-    | '/reports'
-    | '/settings'
-    | '/users'
-    | '/credit-notes/new'
-    | '/customers/new'
-    | '/invoices/new'
-    | '/quotes/new'
-    | '/recurring/$id'
-    | '/recurring/new'
-    | '/credit-notes/'
-    | '/customers/'
-    | '/invoices/'
-    | '/quotes/'
-    | '/recurring/'
-    | '/credit-notes/$id/edit'
-    | '/customers/$id/edit'
-    | '/invoices/$id/edit'
-    | '/quotes/$id/edit'
-    | '/credit-notes/$id/'
-    | '/customers/$id/'
-    | '/invoices/$id/'
-    | '/quotes/$id/'
+    | '/businesses'
+    | '/b/$business'
+    | '/b/$business/audit'
+    | '/b/$business/expenses'
+    | '/b/$business/import'
+    | '/b/$business/mira'
+    | '/b/$business/payments'
+    | '/b/$business/reports'
+    | '/b/$business/settings'
+    | '/b/$business/users'
+    | '/b/$business/'
+    | '/b/$business/credit-notes/new'
+    | '/b/$business/customers/new'
+    | '/b/$business/invoices/new'
+    | '/b/$business/quotes/new'
+    | '/b/$business/recurring/$id'
+    | '/b/$business/recurring/new'
+    | '/b/$business/credit-notes/'
+    | '/b/$business/customers/'
+    | '/b/$business/invoices/'
+    | '/b/$business/quotes/'
+    | '/b/$business/recurring/'
+    | '/b/$business/credit-notes/$id/edit'
+    | '/b/$business/customers/$id/edit'
+    | '/b/$business/invoices/$id/edit'
+    | '/b/$business/quotes/$id/edit'
+    | '/b/$business/credit-notes/$id/'
+    | '/b/$business/customers/$id/'
+    | '/b/$business/invoices/$id/'
+    | '/b/$business/quotes/$id/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/audit'
-    | '/expenses'
-    | '/import'
-    | '/mira'
-    | '/payments'
-    | '/reports'
-    | '/settings'
-    | '/users'
-    | '/credit-notes/new'
-    | '/customers/new'
-    | '/invoices/new'
-    | '/quotes/new'
-    | '/recurring/$id'
-    | '/recurring/new'
-    | '/credit-notes'
-    | '/customers'
-    | '/invoices'
-    | '/quotes'
-    | '/recurring'
-    | '/credit-notes/$id/edit'
-    | '/customers/$id/edit'
-    | '/invoices/$id/edit'
-    | '/quotes/$id/edit'
-    | '/credit-notes/$id'
-    | '/customers/$id'
-    | '/invoices/$id'
-    | '/quotes/$id'
+    | '/businesses'
+    | '/b/$business/audit'
+    | '/b/$business/expenses'
+    | '/b/$business/import'
+    | '/b/$business/mira'
+    | '/b/$business/payments'
+    | '/b/$business/reports'
+    | '/b/$business/settings'
+    | '/b/$business/users'
+    | '/b/$business'
+    | '/b/$business/credit-notes/new'
+    | '/b/$business/customers/new'
+    | '/b/$business/invoices/new'
+    | '/b/$business/quotes/new'
+    | '/b/$business/recurring/$id'
+    | '/b/$business/recurring/new'
+    | '/b/$business/credit-notes'
+    | '/b/$business/customers'
+    | '/b/$business/invoices'
+    | '/b/$business/quotes'
+    | '/b/$business/recurring'
+    | '/b/$business/credit-notes/$id/edit'
+    | '/b/$business/customers/$id/edit'
+    | '/b/$business/invoices/$id/edit'
+    | '/b/$business/quotes/$id/edit'
+    | '/b/$business/credit-notes/$id'
+    | '/b/$business/customers/$id'
+    | '/b/$business/invoices/$id'
+    | '/b/$business/quotes/$id'
   id:
     | '__root__'
     | '/'
-    | '/audit'
-    | '/expenses'
-    | '/import'
-    | '/mira'
-    | '/payments'
-    | '/reports'
-    | '/settings'
-    | '/users'
-    | '/credit-notes/new'
-    | '/customers/new'
-    | '/invoices/new'
-    | '/quotes/new'
-    | '/recurring/$id'
-    | '/recurring/new'
-    | '/credit-notes/'
-    | '/customers/'
-    | '/invoices/'
-    | '/quotes/'
-    | '/recurring/'
-    | '/credit-notes/$id/edit'
-    | '/customers/$id/edit'
-    | '/invoices/$id/edit'
-    | '/quotes/$id/edit'
-    | '/credit-notes/$id/'
-    | '/customers/$id/'
-    | '/invoices/$id/'
-    | '/quotes/$id/'
+    | '/businesses'
+    | '/b/$business'
+    | '/b/$business/audit'
+    | '/b/$business/expenses'
+    | '/b/$business/import'
+    | '/b/$business/mira'
+    | '/b/$business/payments'
+    | '/b/$business/reports'
+    | '/b/$business/settings'
+    | '/b/$business/users'
+    | '/b/$business/'
+    | '/b/$business/credit-notes/new'
+    | '/b/$business/customers/new'
+    | '/b/$business/invoices/new'
+    | '/b/$business/quotes/new'
+    | '/b/$business/recurring/$id'
+    | '/b/$business/recurring/new'
+    | '/b/$business/credit-notes/'
+    | '/b/$business/customers/'
+    | '/b/$business/invoices/'
+    | '/b/$business/quotes/'
+    | '/b/$business/recurring/'
+    | '/b/$business/credit-notes/$id/edit'
+    | '/b/$business/customers/$id/edit'
+    | '/b/$business/invoices/$id/edit'
+    | '/b/$business/quotes/$id/edit'
+    | '/b/$business/credit-notes/$id/'
+    | '/b/$business/customers/$id/'
+    | '/b/$business/invoices/$id/'
+    | '/b/$business/quotes/$id/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AuditRoute: typeof AuditRoute
-  ExpensesRoute: typeof ExpensesRoute
-  ImportRoute: typeof ImportRoute
-  MiraRoute: typeof MiraRoute
-  PaymentsRoute: typeof PaymentsRoute
-  ReportsRoute: typeof ReportsRoute
-  SettingsRoute: typeof SettingsRoute
-  UsersRoute: typeof UsersRoute
-  CreditNotesNewRoute: typeof CreditNotesNewRoute
-  CustomersNewRoute: typeof CustomersNewRoute
-  InvoicesNewRoute: typeof InvoicesNewRoute
-  QuotesNewRoute: typeof QuotesNewRoute
-  RecurringIdRoute: typeof RecurringIdRoute
-  RecurringNewRoute: typeof RecurringNewRoute
-  CreditNotesIndexRoute: typeof CreditNotesIndexRoute
-  CustomersIndexRoute: typeof CustomersIndexRoute
-  InvoicesIndexRoute: typeof InvoicesIndexRoute
-  QuotesIndexRoute: typeof QuotesIndexRoute
-  RecurringIndexRoute: typeof RecurringIndexRoute
-  CreditNotesIdEditRoute: typeof CreditNotesIdEditRoute
-  CustomersIdEditRoute: typeof CustomersIdEditRoute
-  InvoicesIdEditRoute: typeof InvoicesIdEditRoute
-  QuotesIdEditRoute: typeof QuotesIdEditRoute
-  CreditNotesIdIndexRoute: typeof CreditNotesIdIndexRoute
-  CustomersIdIndexRoute: typeof CustomersIdIndexRoute
-  InvoicesIdIndexRoute: typeof InvoicesIdIndexRoute
-  QuotesIdIndexRoute: typeof QuotesIdIndexRoute
+  BusinessesRoute: typeof BusinessesRoute
+  BBusinessRouteRoute: typeof BBusinessRouteRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -403,227 +418,289 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/audit': {
-      id: '/audit'
+    '/businesses': {
+      id: '/businesses'
+      path: '/businesses'
+      fullPath: '/businesses'
+      preLoaderRoute: typeof BusinessesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/b/$business': {
+      id: '/b/$business'
+      path: '/b/$business'
+      fullPath: '/b/$business'
+      preLoaderRoute: typeof BBusinessRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/b/$business/': {
+      id: '/b/$business/'
+      path: '/'
+      fullPath: '/b/$business/'
+      preLoaderRoute: typeof BBusinessIndexRouteImport
+      parentRoute: typeof BBusinessRouteRoute
+    }
+    '/b/$business/audit': {
+      id: '/b/$business/audit'
       path: '/audit'
-      fullPath: '/audit'
-      preLoaderRoute: typeof AuditRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/audit'
+      preLoaderRoute: typeof BBusinessAuditRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/expenses': {
-      id: '/expenses'
+    '/b/$business/expenses': {
+      id: '/b/$business/expenses'
       path: '/expenses'
-      fullPath: '/expenses'
-      preLoaderRoute: typeof ExpensesRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/expenses'
+      preLoaderRoute: typeof BBusinessExpensesRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/import': {
-      id: '/import'
+    '/b/$business/import': {
+      id: '/b/$business/import'
       path: '/import'
-      fullPath: '/import'
-      preLoaderRoute: typeof ImportRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/import'
+      preLoaderRoute: typeof BBusinessImportRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/mira': {
-      id: '/mira'
+    '/b/$business/mira': {
+      id: '/b/$business/mira'
       path: '/mira'
-      fullPath: '/mira'
-      preLoaderRoute: typeof MiraRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/mira'
+      preLoaderRoute: typeof BBusinessMiraRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/payments': {
-      id: '/payments'
+    '/b/$business/payments': {
+      id: '/b/$business/payments'
       path: '/payments'
-      fullPath: '/payments'
-      preLoaderRoute: typeof PaymentsRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/payments'
+      preLoaderRoute: typeof BBusinessPaymentsRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/reports': {
-      id: '/reports'
+    '/b/$business/reports': {
+      id: '/b/$business/reports'
       path: '/reports'
-      fullPath: '/reports'
-      preLoaderRoute: typeof ReportsRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/reports'
+      preLoaderRoute: typeof BBusinessReportsRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/settings': {
-      id: '/settings'
+    '/b/$business/settings': {
+      id: '/b/$business/settings'
       path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/settings'
+      preLoaderRoute: typeof BBusinessSettingsRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/users': {
-      id: '/users'
+    '/b/$business/users': {
+      id: '/b/$business/users'
       path: '/users'
-      fullPath: '/users'
-      preLoaderRoute: typeof UsersRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/users'
+      preLoaderRoute: typeof BBusinessUsersRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/credit-notes/': {
-      id: '/credit-notes/'
+    '/b/$business/credit-notes/': {
+      id: '/b/$business/credit-notes/'
       path: '/credit-notes'
-      fullPath: '/credit-notes/'
-      preLoaderRoute: typeof CreditNotesIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/credit-notes/'
+      preLoaderRoute: typeof BBusinessCreditNotesIndexRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/credit-notes/new': {
-      id: '/credit-notes/new'
+    '/b/$business/credit-notes/new': {
+      id: '/b/$business/credit-notes/new'
       path: '/credit-notes/new'
-      fullPath: '/credit-notes/new'
-      preLoaderRoute: typeof CreditNotesNewRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/credit-notes/new'
+      preLoaderRoute: typeof BBusinessCreditNotesNewRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/customers/': {
-      id: '/customers/'
+    '/b/$business/customers/': {
+      id: '/b/$business/customers/'
       path: '/customers'
-      fullPath: '/customers/'
-      preLoaderRoute: typeof CustomersIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/customers/'
+      preLoaderRoute: typeof BBusinessCustomersIndexRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/customers/new': {
-      id: '/customers/new'
+    '/b/$business/customers/new': {
+      id: '/b/$business/customers/new'
       path: '/customers/new'
-      fullPath: '/customers/new'
-      preLoaderRoute: typeof CustomersNewRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/customers/new'
+      preLoaderRoute: typeof BBusinessCustomersNewRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/invoices/': {
-      id: '/invoices/'
+    '/b/$business/invoices/': {
+      id: '/b/$business/invoices/'
       path: '/invoices'
-      fullPath: '/invoices/'
-      preLoaderRoute: typeof InvoicesIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/invoices/'
+      preLoaderRoute: typeof BBusinessInvoicesIndexRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/invoices/new': {
-      id: '/invoices/new'
+    '/b/$business/invoices/new': {
+      id: '/b/$business/invoices/new'
       path: '/invoices/new'
-      fullPath: '/invoices/new'
-      preLoaderRoute: typeof InvoicesNewRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/invoices/new'
+      preLoaderRoute: typeof BBusinessInvoicesNewRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/quotes/': {
-      id: '/quotes/'
+    '/b/$business/quotes/': {
+      id: '/b/$business/quotes/'
       path: '/quotes'
-      fullPath: '/quotes/'
-      preLoaderRoute: typeof QuotesIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/quotes/'
+      preLoaderRoute: typeof BBusinessQuotesIndexRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/quotes/new': {
-      id: '/quotes/new'
+    '/b/$business/quotes/new': {
+      id: '/b/$business/quotes/new'
       path: '/quotes/new'
-      fullPath: '/quotes/new'
-      preLoaderRoute: typeof QuotesNewRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/quotes/new'
+      preLoaderRoute: typeof BBusinessQuotesNewRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/recurring/': {
-      id: '/recurring/'
+    '/b/$business/recurring/': {
+      id: '/b/$business/recurring/'
       path: '/recurring'
-      fullPath: '/recurring/'
-      preLoaderRoute: typeof RecurringIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/recurring/'
+      preLoaderRoute: typeof BBusinessRecurringIndexRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/recurring/$id': {
-      id: '/recurring/$id'
+    '/b/$business/recurring/$id': {
+      id: '/b/$business/recurring/$id'
       path: '/recurring/$id'
-      fullPath: '/recurring/$id'
-      preLoaderRoute: typeof RecurringIdRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/recurring/$id'
+      preLoaderRoute: typeof BBusinessRecurringIdRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/recurring/new': {
-      id: '/recurring/new'
+    '/b/$business/recurring/new': {
+      id: '/b/$business/recurring/new'
       path: '/recurring/new'
-      fullPath: '/recurring/new'
-      preLoaderRoute: typeof RecurringNewRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/recurring/new'
+      preLoaderRoute: typeof BBusinessRecurringNewRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/credit-notes/$id/': {
-      id: '/credit-notes/$id/'
+    '/b/$business/credit-notes/$id/': {
+      id: '/b/$business/credit-notes/$id/'
       path: '/credit-notes/$id'
-      fullPath: '/credit-notes/$id/'
-      preLoaderRoute: typeof CreditNotesIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/credit-notes/$id/'
+      preLoaderRoute: typeof BBusinessCreditNotesIdIndexRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/credit-notes/$id/edit': {
-      id: '/credit-notes/$id/edit'
+    '/b/$business/credit-notes/$id/edit': {
+      id: '/b/$business/credit-notes/$id/edit'
       path: '/credit-notes/$id/edit'
-      fullPath: '/credit-notes/$id/edit'
-      preLoaderRoute: typeof CreditNotesIdEditRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/credit-notes/$id/edit'
+      preLoaderRoute: typeof BBusinessCreditNotesIdEditRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/customers/$id/': {
-      id: '/customers/$id/'
+    '/b/$business/customers/$id/': {
+      id: '/b/$business/customers/$id/'
       path: '/customers/$id'
-      fullPath: '/customers/$id/'
-      preLoaderRoute: typeof CustomersIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/customers/$id/'
+      preLoaderRoute: typeof BBusinessCustomersIdIndexRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/customers/$id/edit': {
-      id: '/customers/$id/edit'
+    '/b/$business/customers/$id/edit': {
+      id: '/b/$business/customers/$id/edit'
       path: '/customers/$id/edit'
-      fullPath: '/customers/$id/edit'
-      preLoaderRoute: typeof CustomersIdEditRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/customers/$id/edit'
+      preLoaderRoute: typeof BBusinessCustomersIdEditRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/invoices/$id/': {
-      id: '/invoices/$id/'
+    '/b/$business/invoices/$id/': {
+      id: '/b/$business/invoices/$id/'
       path: '/invoices/$id'
-      fullPath: '/invoices/$id/'
-      preLoaderRoute: typeof InvoicesIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/invoices/$id/'
+      preLoaderRoute: typeof BBusinessInvoicesIdIndexRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/invoices/$id/edit': {
-      id: '/invoices/$id/edit'
+    '/b/$business/invoices/$id/edit': {
+      id: '/b/$business/invoices/$id/edit'
       path: '/invoices/$id/edit'
-      fullPath: '/invoices/$id/edit'
-      preLoaderRoute: typeof InvoicesIdEditRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/invoices/$id/edit'
+      preLoaderRoute: typeof BBusinessInvoicesIdEditRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/quotes/$id/': {
-      id: '/quotes/$id/'
+    '/b/$business/quotes/$id/': {
+      id: '/b/$business/quotes/$id/'
       path: '/quotes/$id'
-      fullPath: '/quotes/$id/'
-      preLoaderRoute: typeof QuotesIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/quotes/$id/'
+      preLoaderRoute: typeof BBusinessQuotesIdIndexRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
-    '/quotes/$id/edit': {
-      id: '/quotes/$id/edit'
+    '/b/$business/quotes/$id/edit': {
+      id: '/b/$business/quotes/$id/edit'
       path: '/quotes/$id/edit'
-      fullPath: '/quotes/$id/edit'
-      preLoaderRoute: typeof QuotesIdEditRouteImport
-      parentRoute: typeof rootRouteImport
+      fullPath: '/b/$business/quotes/$id/edit'
+      preLoaderRoute: typeof BBusinessQuotesIdEditRouteImport
+      parentRoute: typeof BBusinessRouteRoute
     }
   }
 }
 
+interface BBusinessRouteRouteChildren {
+  BBusinessAuditRoute: typeof BBusinessAuditRoute
+  BBusinessExpensesRoute: typeof BBusinessExpensesRoute
+  BBusinessImportRoute: typeof BBusinessImportRoute
+  BBusinessMiraRoute: typeof BBusinessMiraRoute
+  BBusinessPaymentsRoute: typeof BBusinessPaymentsRoute
+  BBusinessReportsRoute: typeof BBusinessReportsRoute
+  BBusinessSettingsRoute: typeof BBusinessSettingsRoute
+  BBusinessUsersRoute: typeof BBusinessUsersRoute
+  BBusinessIndexRoute: typeof BBusinessIndexRoute
+  BBusinessCreditNotesNewRoute: typeof BBusinessCreditNotesNewRoute
+  BBusinessCustomersNewRoute: typeof BBusinessCustomersNewRoute
+  BBusinessInvoicesNewRoute: typeof BBusinessInvoicesNewRoute
+  BBusinessQuotesNewRoute: typeof BBusinessQuotesNewRoute
+  BBusinessRecurringIdRoute: typeof BBusinessRecurringIdRoute
+  BBusinessRecurringNewRoute: typeof BBusinessRecurringNewRoute
+  BBusinessCreditNotesIndexRoute: typeof BBusinessCreditNotesIndexRoute
+  BBusinessCustomersIndexRoute: typeof BBusinessCustomersIndexRoute
+  BBusinessInvoicesIndexRoute: typeof BBusinessInvoicesIndexRoute
+  BBusinessQuotesIndexRoute: typeof BBusinessQuotesIndexRoute
+  BBusinessRecurringIndexRoute: typeof BBusinessRecurringIndexRoute
+  BBusinessCreditNotesIdEditRoute: typeof BBusinessCreditNotesIdEditRoute
+  BBusinessCustomersIdEditRoute: typeof BBusinessCustomersIdEditRoute
+  BBusinessInvoicesIdEditRoute: typeof BBusinessInvoicesIdEditRoute
+  BBusinessQuotesIdEditRoute: typeof BBusinessQuotesIdEditRoute
+  BBusinessCreditNotesIdIndexRoute: typeof BBusinessCreditNotesIdIndexRoute
+  BBusinessCustomersIdIndexRoute: typeof BBusinessCustomersIdIndexRoute
+  BBusinessInvoicesIdIndexRoute: typeof BBusinessInvoicesIdIndexRoute
+  BBusinessQuotesIdIndexRoute: typeof BBusinessQuotesIdIndexRoute
+}
+
+const BBusinessRouteRouteChildren: BBusinessRouteRouteChildren = {
+  BBusinessAuditRoute: BBusinessAuditRoute,
+  BBusinessExpensesRoute: BBusinessExpensesRoute,
+  BBusinessImportRoute: BBusinessImportRoute,
+  BBusinessMiraRoute: BBusinessMiraRoute,
+  BBusinessPaymentsRoute: BBusinessPaymentsRoute,
+  BBusinessReportsRoute: BBusinessReportsRoute,
+  BBusinessSettingsRoute: BBusinessSettingsRoute,
+  BBusinessUsersRoute: BBusinessUsersRoute,
+  BBusinessIndexRoute: BBusinessIndexRoute,
+  BBusinessCreditNotesNewRoute: BBusinessCreditNotesNewRoute,
+  BBusinessCustomersNewRoute: BBusinessCustomersNewRoute,
+  BBusinessInvoicesNewRoute: BBusinessInvoicesNewRoute,
+  BBusinessQuotesNewRoute: BBusinessQuotesNewRoute,
+  BBusinessRecurringIdRoute: BBusinessRecurringIdRoute,
+  BBusinessRecurringNewRoute: BBusinessRecurringNewRoute,
+  BBusinessCreditNotesIndexRoute: BBusinessCreditNotesIndexRoute,
+  BBusinessCustomersIndexRoute: BBusinessCustomersIndexRoute,
+  BBusinessInvoicesIndexRoute: BBusinessInvoicesIndexRoute,
+  BBusinessQuotesIndexRoute: BBusinessQuotesIndexRoute,
+  BBusinessRecurringIndexRoute: BBusinessRecurringIndexRoute,
+  BBusinessCreditNotesIdEditRoute: BBusinessCreditNotesIdEditRoute,
+  BBusinessCustomersIdEditRoute: BBusinessCustomersIdEditRoute,
+  BBusinessInvoicesIdEditRoute: BBusinessInvoicesIdEditRoute,
+  BBusinessQuotesIdEditRoute: BBusinessQuotesIdEditRoute,
+  BBusinessCreditNotesIdIndexRoute: BBusinessCreditNotesIdIndexRoute,
+  BBusinessCustomersIdIndexRoute: BBusinessCustomersIdIndexRoute,
+  BBusinessInvoicesIdIndexRoute: BBusinessInvoicesIdIndexRoute,
+  BBusinessQuotesIdIndexRoute: BBusinessQuotesIdIndexRoute,
+}
+
+const BBusinessRouteRouteWithChildren = BBusinessRouteRoute._addFileChildren(
+  BBusinessRouteRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AuditRoute: AuditRoute,
-  ExpensesRoute: ExpensesRoute,
-  ImportRoute: ImportRoute,
-  MiraRoute: MiraRoute,
-  PaymentsRoute: PaymentsRoute,
-  ReportsRoute: ReportsRoute,
-  SettingsRoute: SettingsRoute,
-  UsersRoute: UsersRoute,
-  CreditNotesNewRoute: CreditNotesNewRoute,
-  CustomersNewRoute: CustomersNewRoute,
-  InvoicesNewRoute: InvoicesNewRoute,
-  QuotesNewRoute: QuotesNewRoute,
-  RecurringIdRoute: RecurringIdRoute,
-  RecurringNewRoute: RecurringNewRoute,
-  CreditNotesIndexRoute: CreditNotesIndexRoute,
-  CustomersIndexRoute: CustomersIndexRoute,
-  InvoicesIndexRoute: InvoicesIndexRoute,
-  QuotesIndexRoute: QuotesIndexRoute,
-  RecurringIndexRoute: RecurringIndexRoute,
-  CreditNotesIdEditRoute: CreditNotesIdEditRoute,
-  CustomersIdEditRoute: CustomersIdEditRoute,
-  InvoicesIdEditRoute: InvoicesIdEditRoute,
-  QuotesIdEditRoute: QuotesIdEditRoute,
-  CreditNotesIdIndexRoute: CreditNotesIdIndexRoute,
-  CustomersIdIndexRoute: CustomersIdIndexRoute,
-  InvoicesIdIndexRoute: InvoicesIdIndexRoute,
-  QuotesIdIndexRoute: QuotesIdIndexRoute,
+  BusinessesRoute: BusinessesRoute,
+  BBusinessRouteRoute: BBusinessRouteRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -276,13 +276,34 @@ export const businessSchema = z.object({
 })
 export type BusinessInput = z.infer<typeof businessSchema>
 
-export const userSchema = z.object({
+export const memberSchema = z.object({
   email: emailSchema.transform((e) => e.toLowerCase()),
   name: text(120).default(""),
   role: z.enum(ROLES),
-  active: z.boolean().default(true),
 })
-export type UserInput = z.infer<typeof userSchema>
+export type MemberInput = z.infer<typeof memberSchema>
+
+/** In URLs: /b/<slug>/... */
+export const slugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/, "Lowercase letters, digits and dashes.")
+
+export const newBusinessSchema = z.object({
+  name: text(200).min(1, "Name the business."),
+  slug: slugSchema,
+  ownerEmail: emailSchema.transform((e) => e.toLowerCase()),
+})
+export type NewBusinessInput = z.infer<typeof newBusinessSchema>
+
+export const domainSchema = z.object({
+  hostname: z.string().trim().toLowerCase().min(4).max(253),
+  verified: z.boolean().default(false),
+  primary: z.boolean().default(false),
+  accessTeam: text(63).default(""),
+  accessAud: text(200).default(""),
+})
 
 export const periodSchema = z.string().refine(isPeriodId, "Not a period.")
 

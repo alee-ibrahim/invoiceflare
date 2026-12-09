@@ -1,9 +1,11 @@
 # Copy to .dev.vars for `pnpm dev`. Never deployed. (Not named .dev.vars.example:
 # the Deploy to Cloudflare button would ask for these as production secrets.)
-#   http://localhost:3000            the app
+#   http://localhost:3000            the app, every business at /b/<slug>
+#   http://palm.localhost:3000       one business on its own hostname
 #   http://localhost:3000/s/<token>  public document links
 CONSOLE_HOST=localhost
+BASE_DOMAIN=localhost
 # Stands in for Access locally. Honoured only when the request's host is
 # localhost or *.localhost, so it can never authenticate a deployed request.
-# The first person to sign in becomes the owner.
+# The first person to sign in becomes an admin (pnpm db:seed:local makes this one).
 DEV_ACCESS_EMAIL=owner@example.com

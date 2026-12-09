@@ -16,7 +16,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { deleteRecurringFn, saveRecurringFn } from "@/functions"
-import { useAppInfo, useCan } from "@/hooks/use-app-info"
+import { useAppInfo, useBusiness, useCan } from "@/hooks/use-app-info"
 import { formatDay } from "@/lib/dates"
 import { RATE_PRESETS } from "@/lib/mira"
 import {
@@ -67,6 +67,7 @@ export function RecurringForm({
   existing?: RecurringDetail
   customers: Array<CustomerOption>
 }) {
+  const business = useBusiness()
   const info = useAppInfo()
   const navigate = useNavigate()
   const router = useRouter()
@@ -224,10 +225,12 @@ export function RecurringForm({
     if (typeof input === "string") return void toast.error(input)
     setSaving(true)
     try {
-      const id = await saveRecurringFn({ data: { id: existing?.id ?? null, schedule: input } })
+      const id = await saveRecurringFn({
+        data: { business, id: existing?.id ?? null, schedule: input },
+      })
       toast.success("Schedule saved")
       await router.invalidate()
-      void navigate({ to: "/recurring/$id", params: { id } })
+      void navigate({ from: "/b/$business", to: "/b/$business/recurring/$id", params: { id } })
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save.")
     } finally {
@@ -677,10 +680,11 @@ export function RecurringForm({
           destructive
           onConfirm={async () => {
             const ok = await run(
-              () => deleteRecurringFn({ data: { id: existing.id } }),
+              () => deleteRecurringFn({ data: { business, id: existing.id } }),
               "Schedule deleted"
             )
-            if (ok !== undefined) void navigate({ to: "/recurring" })
+            if (ok !== undefined)
+              void navigate({ from: "/b/$business", to: "/b/$business/recurring" })
           }}
         />
       )}

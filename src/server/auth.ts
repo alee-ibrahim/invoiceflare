@@ -7,7 +7,7 @@
 import type { JWTPayload, JWTVerifyGetKey } from "jose"
 import { createRemoteJWKSet, jwtVerify } from "jose"
 import { AppError } from "./errors"
-import { missingSettings, setting } from "./settings"
+import { setting } from "./settings"
 
 export interface Identity {
   email: string
@@ -56,7 +56,7 @@ export function isLocalHostname(hostname: string): boolean {
 
 export async function verifyAccessJwt(
   token: string,
-  opts: { team: string; aud: string; keys?: JWTVerifyGetKey }
+  opts: { team: string; aud: string | Array<string>; keys?: JWTVerifyGetKey }
 ): Promise<JWTPayload> {
   const { payload } = await jwtVerify(token, opts.keys ?? teamKeys(opts.team), {
     issuer: `https://${opts.team}.cloudflareaccess.com`,
@@ -68,19 +68,29 @@ export async function verifyAccessJwt(
   return payload
 }
 
+/**
+ * `access` overrides the Worker's ACCESS_TEAM and ACCESS_AUD for a hostname
+ * with its own Access application (a business's custom domain). ACCESS_AUD may
+ * list several tags, comma-separated: one per Access application in front of
+ * the Worker on the team's own zones.
+ */
 export async function authenticate(
   request: Request,
   env: AuthEnv,
-  keys?: JWTVerifyGetKey
+  keys?: JWTVerifyGetKey,
+  access?: { team: string | null; aud: string | null }
 ): Promise<Identity> {
   const devEmail = env.DEV_ACCESS_EMAIL?.trim()
   if (devEmail && isLocalHostname(new URL(request.url).hostname)) {
     return { email: devEmail.toLowerCase() }
   }
 
-  const team = setting(env, "ACCESS_TEAM")
-  const aud = setting(env, "ACCESS_AUD")
-  if (missingSettings(env).some((name) => name === "ACCESS_TEAM" || name === "ACCESS_AUD")) {
+  const team = access?.team?.trim() || setting(env, "ACCESS_TEAM")
+  const aud = (access?.aud?.trim() || setting(env, "ACCESS_AUD"))
+    .split(",")
+    .map((a) => a.trim())
+    .filter(Boolean)
+  if (!/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(team) || aud.length === 0) {
     // Fail closed: without both, no token can be checked.
     throw new AppError(
       500,

@@ -56,6 +56,8 @@ export interface EmailEnv {
 
 export interface MailContext {
   db: D1Database
+  /** The sending business: logs go to it, and the sender is its own. */
+  bid: string
   env: EmailEnv
   business: Business
   sentBy: string
@@ -163,11 +165,13 @@ export async function sendMail(ctx: MailContext, mail: OutgoingMail): Promise<vo
   await ctx.db.batch([
     ctx.db
       .prepare(
-        `INSERT INTO email_log (id, at, document_id, customer_id, kind, to_addrs, cc_addrs, subject,
-          provider, status, error, message_id, sent_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO email_log (id, business_id, at, document_id, customer_id, kind, to_addrs,
+          cc_addrs, subject, provider, status, error, message_id, sent_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
+        ctx.bid,
         now(),
         ctx.documentId ?? null,
         ctx.customerId ?? null,
@@ -181,7 +185,7 @@ export async function sendMail(ctx: MailContext, mail: OutgoingMail): Promise<vo
         messageId,
         ctx.sentBy
       ),
-    auditStatement(ctx.db, {
+    auditStatement(ctx, {
       actor: ctx.sentBy,
       action: error ? "email.failed" : "email.sent",
       entity: ctx.documentId ? ctx.kind : "customer",

@@ -58,14 +58,20 @@ async function readUpload(request: Request): Promise<File> {
 const LOGO_TYPES = ["image/png", "image/jpeg"]
 
 /** Returns a response for the paths it serves, or null for everything else. */
+/**
+ * Serves `/b/<business>/_pdf/…` and the like. `path` is what follows the
+ * business slug; `actor` is the caller's membership of that business, already
+ * resolved, and every lookup below is scoped to it.
+ */
 export async function handleConsoleRoute(
   request: Request,
   env: AppEnv,
-  actor: Actor
+  actor: Actor,
+  path: string
 ): Promise<Response | null> {
   const url = new URL(request.url)
-  const path = url.pathname
-  if (!path.startsWith("/_") || path.startsWith("/_serverFn/")) return null
+  if (!path.startsWith("/_")) return null
+  const s = { db: env.DB, bid: actor.bid }
   const download = url.searchParams.has("download")
   const get = request.method === "GET" || request.method === "HEAD"
 
@@ -73,8 +79,8 @@ export async function handleConsoleRoute(
     let m = new RegExp(`^/_pdf/${ID}$`).exec(path)
     if (m && get) {
       need(actor, "app.read")
-      const doc = await getDocument(env.DB, m[1]!)
-      const business = await getBusiness(env.DB)
+      const doc = await getDocument(s, m[1]!)
+      const business = await getBusiness(s)
       const pdf = await renderDocumentPdf(env, doc, business)
       return fileResponse(pdf, "application/pdf", pdfFilename(business, doc), download)
     }
@@ -86,8 +92,8 @@ export async function handleConsoleRoute(
       const to = url.searchParams.get("to") ?? ""
       if (!isValidDate(from) || !isValidDate(to) || from > to)
         throw invalid("Pick a valid date range.")
-      const business = await getBusiness(env.DB)
-      const statement = await customerStatement(env.DB, m[1]!, from, to)
+      const business = await getBusiness(s)
+      const statement = await customerStatement(s, m[1]!, from, to)
       const pdf = await statementPdf(business, statement, await pdfAssets(env.FILES, business))
       return fileResponse(
         pdf,
@@ -102,7 +108,7 @@ export async function handleConsoleRoute(
       const id = m[1]!
       if (get) {
         need(actor, "app.read")
-        const row = await getExpenseRow(env.DB, id)
+        const row = await getExpenseRow(s, id)
         if (!row.receipt_key) throw notFound("That receipt")
         const object = await env.FILES.get(row.receipt_key)
         if (!object) throw notFound("That receipt")
@@ -115,7 +121,7 @@ export async function handleConsoleRoute(
       }
       if (request.method === "POST") {
         need(actor, "expenses.write")
-        await attachReceipt(env.DB, env.FILES, id, await readUpload(request), actor.email)
+        await attachReceipt(s, env.FILES, id, await readUpload(request), actor.email)
         return Response.json({ ok: true })
       }
     }
@@ -123,7 +129,7 @@ export async function handleConsoleRoute(
     if (path === "/_logo") {
       if (get) {
         need(actor, "app.read")
-        const business = await getBusiness(env.DB)
+        const business = await getBusiness(s)
         const object = business.logoKey ? await env.FILES.get(business.logoKey) : null
         if (!object) throw notFound("The logo")
         return fileResponse(object.body, business.logoType ?? "image/png", "logo", false)
@@ -135,7 +141,7 @@ export async function handleConsoleRoute(
           throw new AppError(415, "UNSUPPORTED", "The logo must be a PNG or JPEG.")
         if (file.size > 2 * 1024 * 1024) throw invalid("The logo is limited to 2 MB.")
         await setLogo(
-          env.DB,
+          s,
           env.FILES,
           { bytes: await file.arrayBuffer(), type: file.type },
           actor.email
@@ -144,7 +150,7 @@ export async function handleConsoleRoute(
       }
       if (request.method === "DELETE") {
         need(actor, "settings.write")
-        await setLogo(env.DB, env.FILES, null, actor.email)
+        await setLogo(s, env.FILES, null, actor.email)
         return Response.json({ ok: true })
       }
     }
@@ -161,8 +167,8 @@ export async function handleConsoleRoute(
         "csv" | "xlsx",
       ]
       if (!isPeriodId(period)) throw invalid("Not a period.")
-      const ret = await gstReturn(env.DB, period)
-      const business = await getBusiness(env.DB)
+      const ret = await gstReturn(s, period)
+      const business = await getBusiness(s)
       const sheets = gstSheets(ret, business.tin)
       const name = `gst-${period}-${part}`
       if (format === "csv") {

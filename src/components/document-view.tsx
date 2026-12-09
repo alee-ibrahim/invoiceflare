@@ -44,7 +44,7 @@ import {
   unshareDocumentFn,
   voidDocumentFn,
 } from "@/functions"
-import { useAppInfo, useCan } from "@/hooks/use-app-info"
+import { useAppInfo, useBusiness, useCan } from "@/hooks/use-app-info"
 import { useTimeZone } from "@/hooks/use-time-zone"
 import { formatDay } from "@/lib/dates"
 import { formatAmount, formatFx, formatQuantity, formatRate } from "@/lib/money"
@@ -65,6 +65,7 @@ export function DocumentView({
   shareUrl: string | null
   mail: { to: Array<string>; subject: string; message: string }
 }) {
+  const business = useBusiness()
   const info = useAppInfo()
   const navigate = useNavigate()
   const timeZone = useTimeZone()
@@ -81,11 +82,11 @@ export function DocumentView({
     isDraft || (doc.kind === "quote" && doc.status === "sent" && !doc.convertedInvoice)
   const open = doc.kind === "invoice" && ["sent", "partial", "overdue"].includes(doc.status)
   const deletable = isDraft || (doc.kind === "quote" && !doc.convertedInvoice)
-  const pdfHref = `/_pdf/${doc.id}`
+  const pdfHref = `/b/${business}/_pdf/${doc.id}`
   const mailDefaults = React.useMemo(() => mail, [mail])
 
   const copyLink = async () => {
-    const url = shareUrl ?? (await run(() => shareDocumentFn({ data: { id: doc.id } })))
+    const url = shareUrl ?? (await run(() => shareDocumentFn({ data: { business, id: doc.id } })))
     if (!url) return
     try {
       await navigator.clipboard.writeText(url)
@@ -102,7 +103,10 @@ export function DocumentView({
         <Button
           disabled={busy}
           onClick={() =>
-            void run(() => issueDocumentFn({ data: { id: doc.id } }), `${label.one} issued`)
+            void run(
+              () => issueDocumentFn({ data: { business, id: doc.id } }),
+              `${label.one} issued`
+            )
           }
         >
           <CheckIcon />
@@ -122,10 +126,15 @@ export function DocumentView({
           disabled={busy}
           onClick={async () => {
             const id = await run(
-              () => convertQuoteFn({ data: { id: doc.id } }),
+              () => convertQuoteFn({ data: { business, id: doc.id } }),
               "Converted to a draft invoice"
             )
-            if (id) void navigate({ to: "/invoices/$id", params: { id } })
+            if (id)
+              void navigate({
+                from: "/b/$business",
+                to: "/b/$business/invoices/$id",
+                params: { id },
+              })
           }}
         >
           <FileOutputIcon />
@@ -139,7 +148,7 @@ export function DocumentView({
     <Page>
       <PageHeader
         eyebrow={
-          <Link to={KIND_PATHS[doc.kind]} className="hover:text-foreground">
+          <Link from="/b/$business" to={KIND_PATHS[doc.kind]} className="hover:text-foreground">
             {label.many}
           </Link>
         }
@@ -177,7 +186,13 @@ export function DocumentView({
                 <DropdownMenuGroup>
                   {canWrite && editable && (
                     <DropdownMenuItem
-                      render={<Link to={EDIT_PATHS[doc.kind]} params={{ id: doc.id }} />}
+                      render={
+                        <Link
+                          from="/b/$business"
+                          to={EDIT_PATHS[doc.kind]}
+                          params={{ id: doc.id }}
+                        />
+                      }
                     >
                       <PencilIcon />
                       Edit
@@ -197,10 +212,15 @@ export function DocumentView({
                     <DropdownMenuItem
                       onClick={async () => {
                         const id = await run(
-                          () => duplicateDocumentFn({ data: { id: doc.id } }),
+                          () => duplicateDocumentFn({ data: { business, id: doc.id } }),
                           "Copied to a new draft"
                         )
-                        if (id) void navigate({ to: DETAIL_PATHS[doc.kind], params: { id } })
+                        if (id)
+                          void navigate({
+                            from: "/b/$business",
+                            to: DETAIL_PATHS[doc.kind],
+                            params: { id },
+                          })
                       }}
                     >
                       <CopyIcon />
@@ -220,7 +240,9 @@ export function DocumentView({
                             onClick={() =>
                               void run(
                                 () =>
-                                  setQuoteStatusFn({ data: { id: doc.id, status: "accepted" } }),
+                                  setQuoteStatusFn({
+                                    data: { business, id: doc.id, status: "accepted" },
+                                  }),
                                 "Marked accepted"
                               )
                             }
@@ -244,7 +266,8 @@ export function DocumentView({
                     <DropdownMenuItem
                       render={
                         <Link
-                          to="/credit-notes/new"
+                          from="/b/$business"
+                          to="/b/$business/credit-notes/new"
                           search={{ customer: doc.customerId, invoice: doc.id }}
                         />
                       }
@@ -334,7 +357,8 @@ export function DocumentView({
                     label="From quote"
                     value={
                       <Link
-                        to="/quotes/$id"
+                        from="/b/$business"
+                        to="/b/$business/quotes/$id"
                         params={{ id: doc.sourceQuote.id }}
                         className="underline underline-offset-4"
                       >
@@ -348,7 +372,8 @@ export function DocumentView({
                     label="Invoice"
                     value={
                       <Link
-                        to="/invoices/$id"
+                        from="/b/$business"
+                        to="/b/$business/invoices/$id"
                         params={{ id: doc.convertedInvoice.id }}
                         className="underline underline-offset-4"
                       >
@@ -362,7 +387,8 @@ export function DocumentView({
                     label="Credits invoice"
                     value={
                       <Link
-                        to="/invoices/$id"
+                        from="/b/$business"
+                        to="/b/$business/invoices/$id"
                         params={{ id: doc.creditedInvoice.id }}
                         className="underline underline-offset-4"
                       >
@@ -376,7 +402,8 @@ export function DocumentView({
                     key={c.id}
                     label={
                       <Link
-                        to="/credit-notes/$id"
+                        from="/b/$business"
+                        to="/b/$business/credit-notes/$id"
                         params={{ id: c.id }}
                         className="underline underline-offset-4"
                       >
@@ -391,7 +418,8 @@ export function DocumentView({
                     label="Created by"
                     value={
                       <Link
-                        to="/recurring/$id"
+                        from="/b/$business"
+                        to="/b/$business/recurring/$id"
                         params={{ id: doc.recurringId }}
                         className="underline underline-offset-4"
                       >
@@ -433,7 +461,7 @@ export function DocumentView({
                           aria-label="Remove payment"
                           onClick={() =>
                             void run(
-                              () => deletePaymentFn({ data: { id: p.id } }),
+                              () => deletePaymentFn({ data: { business, id: p.id } }),
                               "Payment removed"
                             )
                           }
@@ -536,7 +564,7 @@ export function DocumentView({
         description="It stays in your records with its number, marked void, and no longer counts in balances or GST."
         confirm="Void"
         destructive
-        onConfirm={() => run(() => voidDocumentFn({ data: { id: doc.id } }), "Voided")}
+        onConfirm={() => run(() => voidDocumentFn({ data: { business, id: doc.id } }), "Voided")}
       />
       <ConfirmDialog
         open={confirm === "delete"}
@@ -546,8 +574,11 @@ export function DocumentView({
         confirm="Delete"
         destructive
         onConfirm={async () => {
-          const ok = await run(() => deleteDocumentFn({ data: { id: doc.id } }), "Deleted")
-          if (ok !== undefined) void navigate({ to: KIND_PATHS[doc.kind] })
+          const ok = await run(
+            () => deleteDocumentFn({ data: { business, id: doc.id } }),
+            "Deleted"
+          )
+          if (ok !== undefined) void navigate({ from: "/b/$business", to: KIND_PATHS[doc.kind] })
         }}
       />
       <ConfirmDialog
@@ -558,7 +589,7 @@ export function DocumentView({
         confirm="Mark declined"
         onConfirm={() =>
           run(
-            () => setQuoteStatusFn({ data: { id: doc.id, status: "declined" } }),
+            () => setQuoteStatusFn({ data: { business, id: doc.id, status: "declined" } }),
             "Marked declined"
           )
         }
@@ -569,7 +600,9 @@ export function DocumentView({
         title="Turn off the public link?"
         description="The link stops working at once. Sharing again makes a new one."
         confirm="Turn off"
-        onConfirm={() => run(() => unshareDocumentFn({ data: { id: doc.id } }), "Link turned off")}
+        onConfirm={() =>
+          run(() => unshareDocumentFn({ data: { business, id: doc.id } }), "Link turned off")
+        }
       />
     </Page>
   )
@@ -586,6 +619,7 @@ function Row({ label, value }: { label: React.ReactNode; value: React.ReactNode 
 
 /** The document as the customer will see it, in HTML: readable on a phone, unlike a PDF. */
 export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
+  const business = useBusiness()
   const info = useAppInfo()
   const label = KIND_LABELS[doc.kind]
   return (
@@ -594,7 +628,11 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
             {info.business.hasLogo && (
-              <img src="/_logo" alt="" className="h-12 w-auto max-w-28 object-contain" />
+              <img
+                src={`/b/${business}/_logo`}
+                alt=""
+                className="h-12 w-auto max-w-28 object-contain"
+              />
             )}
             <div className="min-w-0">
               <div className="text-base font-semibold">{info.business.name || "Your business"}</div>

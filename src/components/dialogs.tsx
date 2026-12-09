@@ -27,7 +27,7 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { recordPaymentFn, sendDocumentFn } from "@/functions"
-import { useAppInfo } from "@/hooks/use-app-info"
+import { useAppInfo, useBusiness } from "@/hooks/use-app-info"
 import { formatAmount, minorToDecimal, parseMoney } from "@/lib/money"
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/schemas"
 
@@ -122,6 +122,7 @@ function SendDialogBody({
   issuesDraft: boolean
 }) {
   const info = useAppInfo()
+  const business = useBusiness()
   const { run, busy } = useAction()
   const [to, setTo] = React.useState(defaults.to.join(", "))
   const [cc, setCc] = React.useState("")
@@ -189,7 +190,7 @@ function SendDialogBody({
               const ok = await run(
                 () =>
                   sendDocumentFn({
-                    data: { id: documentId, to, cc, subject, message },
+                    data: { business, id: documentId, to, cc, subject, message },
                   }),
                 "Sent"
               )
@@ -218,6 +219,7 @@ function PaymentDialogBody({
   invoice: { id: string; number: string | null; currency: string; balance: number }
 }) {
   const info = useAppInfo()
+  const business = useBusiness()
   const { run, busy } = useAction()
   const [date, setDate] = React.useState(info.today)
   const [amount, setAmount] = React.useState(minorToDecimal(invoice.balance))
@@ -315,6 +317,7 @@ function PaymentDialogBody({
                 () =>
                   recordPaymentFn({
                     data: {
+                      business,
                       invoiceId: invoice.id,
                       date,
                       amount: minor,

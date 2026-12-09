@@ -3,7 +3,7 @@ import { formatAmount, toMvr } from "@/lib/money"
 import type { PaymentInput } from "@/lib/schemas"
 import { auditStatement } from "./audit"
 import { likePattern, newId, now, pageOf } from "./db"
-import type { Page } from "./db"
+import type { Page, Scope } from "./db"
 import { getDocumentRow, refreshInvoice } from "./documents"
 import { invalid, notFound } from "./errors"
 
@@ -59,12 +59,13 @@ const toSummary = (r: PaymentRow): PaymentSummary => ({
 })
 
 export async function listPayments(
-  db: D1Database,
+  s: Scope,
   opts: { q?: string; page: number; size?: number }
 ): Promise<Page<PaymentSummary>> {
+  const db = s.db
   const size = opts.size ?? 25
-  const where: Array<string> = []
-  const args: Array<unknown> = []
+  const where: Array<string> = ["p.business_id = ?"]
+  const args: Array<unknown> = [s.bid]
   if (opts.q) {
     where.push(
       "(d.number LIKE ? ESCAPE '\\' OR d.customer_name LIKE ? ESCAPE '\\' OR p.reference LIKE ? ESCAPE '\\')"
@@ -88,12 +89,13 @@ export async function listPayments(
 }
 
 export async function recordPayment(
-  db: D1Database,
+  s: Scope,
   input: PaymentInput,
   by: string,
   today: string
 ): Promise<string> {
-  const invoice = await getDocumentRow(db, input.invoiceId)
+  const db = s.db
+  const invoice = await getDocumentRow(s, input.invoiceId)
   if (invoice.kind !== "invoice") throw invalid("Payments are recorded against invoices.")
   if (invoice.status === "draft") throw invalid("Issue the invoice before recording a payment.")
   if (invoice.status === "void") throw invalid("This invoice is void.")
@@ -107,11 +109,12 @@ export async function recordPayment(
   await db.batch([
     db
       .prepare(
-        `INSERT INTO payments (id, invoice_id, customer_id, date, amount, amount_mvr, method, bank,
-          reference, notes, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO payments (id, business_id, invoice_id, customer_id, date, amount, amount_mvr, method,
+          bank, reference, notes, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
+        s.bid,
         invoice.id,
         invoice.customer_id,
         input.date,
@@ -124,7 +127,7 @@ export async function recordPayment(
         by,
         now()
       ),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: "payment.create",
       entity: "invoice",
@@ -132,21 +135,22 @@ export async function recordPayment(
       summary: `Recorded ${invoice.currency} ${formatAmount(input.amount)} against ${invoice.number}${input.reference ? ` (ref ${input.reference})` : ""}`,
     }),
   ])
-  await refreshInvoice(db, invoice.id, today)
+  await refreshInvoice(s, invoice.id, today)
   return id
 }
 
-export async function deletePayment(db: D1Database, id: string, by: string, today: string) {
+export async function deletePayment(s: Scope, id: string, by: string, today: string) {
+  const db = s.db
   const row = await db
     .prepare(
-      "SELECT p.*, d.number AS invoice_number, d.currency FROM payments p JOIN documents d ON d.id = p.invoice_id WHERE p.id = ?"
+      "SELECT p.*, d.number AS invoice_number, d.currency FROM payments p JOIN documents d ON d.id = p.invoice_id WHERE p.id = ? AND p.business_id = ?"
     )
-    .bind(id)
+    .bind(id, s.bid)
     .first<PaymentRow>()
   if (!row) throw notFound("That payment")
   await db.batch([
     db.prepare("DELETE FROM payments WHERE id = ?").bind(id),
-    auditStatement(db, {
+    auditStatement(s, {
       actor: by,
       action: "payment.delete",
       entity: "invoice",
@@ -154,5 +158,5 @@ export async function deletePayment(db: D1Database, id: string, by: string, toda
       summary: `Removed a ${row.currency} ${formatAmount(row.amount)} payment from ${row.invoice_number}`,
     }),
   ])
-  await refreshInvoice(db, row.invoice_id, today)
+  await refreshInvoice(s, row.invoice_id, today)
 }

@@ -15,6 +15,7 @@ import type { ImportType } from "@/lib/imports"
 import { IMPORT_COLUMNS } from "@/lib/imports"
 import { auditStatement } from "./audit"
 import { newId, now } from "./db"
+import type { Scope } from "./db"
 import { refreshInvoice } from "./documents"
 
 export const normalizeHeader = (h: string) =>
@@ -81,8 +82,7 @@ export interface ImportResult {
   errors: number
 }
 
-interface Ctx {
-  db: D1Database
+interface Ctx extends Scope {
   by: string
   today: string
   defaultTaxRate: number
@@ -94,8 +94,8 @@ async function customerIdByName(ctx: Ctx, name: string, tin: string, cache: Map<
   const cached = cache.get(key)
   if (cached) return { id: cached, created: false }
   const row = await ctx.db
-    .prepare("SELECT id FROM customers WHERE name = ? COLLATE NOCASE LIMIT 1")
-    .bind(name.trim())
+    .prepare("SELECT id FROM customers WHERE business_id = ? AND name = ? COLLATE NOCASE LIMIT 1")
+    .bind(ctx.bid, name.trim())
     .first<{ id: string }>()
   if (row) {
     cache.set(key, row.id)
@@ -106,9 +106,9 @@ async function customerIdByName(ctx: Ctx, name: string, tin: string, cache: Map<
     const t = now()
     await ctx.db
       .prepare(
-        "INSERT INTO customers (id, name, tin, created_at, updated_at) VALUES (?, ?, ?, ?, ?)"
+        "INSERT INTO customers (id, business_id, name, tin, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)"
       )
-      .bind(id, name.trim(), tin, t, t)
+      .bind(id, ctx.bid, name.trim(), tin, t, t)
       .run()
   }
   cache.set(key, id)
@@ -129,8 +129,8 @@ async function importCustomers(
       continue
     }
     const existing = await ctx.db
-      .prepare("SELECT id FROM customers WHERE name = ? COLLATE NOCASE")
-      .bind(name)
+      .prepare("SELECT id FROM customers WHERE business_id = ? AND name = ? COLLATE NOCASE")
+      .bind(ctx.bid, name)
       .first()
     if (existing || seen.has(name.toLowerCase())) {
       results.push({ row, ok: false, message: `${name} already exists; skipped.` })
@@ -153,11 +153,12 @@ async function importCustomers(
       const statements = [
         ctx.db
           .prepare(
-            `INSERT INTO customers (id, name, tin, address, phone, email, notes, currency, payment_terms_days, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO customers (id, business_id, name, tin, address, phone, email, notes, currency, payment_terms_days, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .bind(
             id,
+            ctx.bid,
             name,
             r.tin ?? "",
             r.address ?? "",
@@ -218,8 +219,8 @@ async function importDocuments(
       continue
     }
     const dup = await ctx.db
-      .prepare("SELECT 1 FROM documents WHERE number = ?")
-      .bind(number)
+      .prepare("SELECT 1 FROM documents WHERE business_id = ? AND number = ?")
+      .bind(ctx.bid, number)
       .first()
     if (dup) {
       fail(`${number} already exists; skipped.`)
@@ -301,8 +302,8 @@ async function importDocuments(
     )
     if (ctx.commit) {
       const customer = await ctx.db
-        .prepare("SELECT name, tin, address FROM customers WHERE id = ?")
-        .bind(customerId)
+        .prepare("SELECT name, tin, address FROM customers WHERE id = ? AND business_id = ?")
+        .bind(customerId, ctx.bid)
         .first<{ name: string; tin: string; address: string }>()
       const id = newId()
       const t = now()
@@ -311,13 +312,14 @@ async function importDocuments(
       await ctx.db.batch([
         ctx.db
           .prepare(
-            `INSERT INTO documents (id, kind, number, status, customer_id, customer_name, customer_tin, customer_address,
+            `INSERT INTO documents (id, business_id, kind, number, status, customer_id, customer_name, customer_tin, customer_address,
               issue_date, due_date, valid_until, reference, currency, exchange_rate, tax_mode, subtotal, tax_total, total,
               subtotal_mvr, tax_total_mvr, total_mvr, issued_at, created_by, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'document', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'document', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .bind(
             id,
+            ctx.bid,
             kind,
             status === "draft" ? null : number,
             status,
@@ -366,11 +368,12 @@ async function importDocuments(
           ? [
               ctx.db
                 .prepare(
-                  `INSERT INTO payments (id, invoice_id, customer_id, date, amount, amount_mvr, method, reference, notes, created_by, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, 'other', '', 'Imported', ?, ?)`
+                  `INSERT INTO payments (id, business_id, invoice_id, customer_id, date, amount, amount_mvr, method, reference, notes, created_by, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, 'other', '', 'Imported', ?, ?)`
                 )
                 .bind(
                   newId(),
+                  ctx.bid,
                   id,
                   customerId,
                   paidDate,
@@ -383,7 +386,7 @@ async function importDocuments(
           : []),
       ])
       if (kind === "invoice" && status !== "draft" && status !== "void")
-        await refreshInvoice(ctx.db, id, ctx.today)
+        await refreshInvoice(ctx, id, ctx.today)
     }
     rows.forEach(({ row }, i) =>
       results.push({
@@ -409,9 +412,9 @@ async function importPayments(
     const row = i + 2
     const invoice = await ctx.db
       .prepare(
-        "SELECT id, customer_id, total, paid, credited, exchange_rate, status FROM documents WHERE kind = 'invoice' AND number = ?"
+        "SELECT id, customer_id, total, paid, credited, exchange_rate, status FROM documents WHERE business_id = ? AND kind = 'invoice' AND number = ?"
       )
-      .bind(r.invoice_number ?? "")
+      .bind(ctx.bid, r.invoice_number ?? "")
       .first<{
         id: string
         customer_id: string
@@ -441,11 +444,12 @@ async function importPayments(
       if (ctx.commit) {
         await ctx.db
           .prepare(
-            `INSERT INTO payments (id, invoice_id, customer_id, date, amount, amount_mvr, method, bank, reference, notes, created_by, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            `INSERT INTO payments (id, business_id, invoice_id, customer_id, date, amount, amount_mvr, method, bank, reference, notes, created_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .bind(
             newId(),
+            ctx.bid,
             invoice.id,
             invoice.customer_id,
             date,
@@ -459,7 +463,7 @@ async function importPayments(
             now()
           )
           .run()
-        await refreshInvoice(ctx.db, invoice.id, ctx.today)
+        await refreshInvoice(ctx, invoice.id, ctx.today)
         // Later rows for the same invoice see this payment.
       }
       invoice.paid += amount
@@ -470,7 +474,7 @@ async function importPayments(
 }
 
 export async function runImport(
-  db: D1Database,
+  s: Scope,
   opts: {
     type: ImportType
     rows: Array<Array<string>>
@@ -480,6 +484,7 @@ export async function runImport(
     defaultTaxRate: number
   }
 ): Promise<ImportResult> {
+  const db = s.db
   const records = toRecords(opts.rows)
   const columns = IMPORT_COLUMNS[opts.type]
   const header = new Set((opts.rows[0] ?? []).map(normalizeHeader))
@@ -501,6 +506,7 @@ export async function runImport(
   }
   const ctx: Ctx = {
     db,
+    bid: s.bid,
     by: opts.by,
     today: opts.today,
     defaultTaxRate: opts.defaultTaxRate,
@@ -514,7 +520,7 @@ export async function runImport(
         : await importDocuments(ctx, opts.type === "invoices" ? "invoice" : "quote", records)
   const created = results.filter((r) => r.ok).length
   if (opts.commit && created) {
-    await auditStatement(db, {
+    await auditStatement(s, {
       actor: opts.by,
       action: "import.run",
       entity: "system",
