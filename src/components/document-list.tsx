@@ -110,6 +110,7 @@ export function DocumentList({
           aria-label="Status"
         >
           <NativeSelectOption value="">All statuses</NativeSelectOption>
+          {kind === "invoice" && <NativeSelectOption value="unpaid">Unpaid</NativeSelectOption>}
           {STATUSES[kind].map((s) => (
             <NativeSelectOption key={s} value={s}>
               {STATUS_LABELS[s]}

@@ -40,17 +40,20 @@ export function formatAmount(minor: number): string {
   return `${sign}${whole.toLocaleString("en-US")}.${cents}`
 }
 
-/** "MVR 12,345.60". */
+/** "12,345.60 MVR". */
 export function formatMoney(minor: number, currency: string): string {
-  return `${currency} ${formatAmount(minor)}`
+  return `${formatAmount(minor)} ${currency}`
 }
 
 /**
- * Parses what a person types ("1,234.5", "MVR 12", "-3") into minor units.
+ * Parses what a person types ("1,234.5", "MVR 12", "12 MVR", "-3") into minor units.
  * Returns null for anything that is not a plain number with at most two decimals.
  */
 export function parseMoney(text: string): number | null {
-  const cleaned = text.replace(/[,\s]/g, "").replace(/^(MVR|USD|Rf|\$)/i, "")
+  const cleaned = text
+    .replace(/[,\s]/g, "")
+    .replace(/^(MVR|USD|Rf|\$)/i, "")
+    .replace(/(MVR|USD)$/i, "")
   if (!/^-?\d+(\.\d{1,2})?$/.test(cleaned)) return null
   const negative = cleaned.startsWith("-")
   const [whole = "0", frac = ""] = cleaned.replace("-", "").split(".")

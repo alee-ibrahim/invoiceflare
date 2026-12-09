@@ -26,11 +26,23 @@ export interface ColumnLayout {
   /** Width and alignment in the table, e.g. "w-32 text-right". */
   className?: string
   /**
-   * Its place on a card: the `title` line, the `actions` corner, a labelled
-   * `field`, or `hidden`. Default: `field`.
+   * Its place on a card. Cards are two lines: `title` on the left of the first
+   * with any `badge`s and the `actions` corner on its right; `subtitle` on the
+   * left of the second over a small muted `meta` line, and the `amount`s on the
+   * right. A labelled `field` gets a row of its own below (avoid: it makes cards
+   * tall); `hidden` stays off the card. Default: `field`.
    */
-  card?: "title" | "actions" | "field" | "hidden"
+  card?: "title" | "badge" | "subtitle" | "meta" | "amount" | "actions" | "field" | "hidden"
+  /** A short label before the value on a card ("Due", "Balance"). */
+  cardLabel?: string
+  /**
+   * Whether the cell shows on a card, from its row. By default `meta` and
+   * `amount` cells are left off when empty (null, "" or 0).
+   */
+  cardShow?: (row: never) => boolean
 }
+
+type Slot = NonNullable<ColumnLayout["card"]>
 
 /** Literal class names, so Tailwind sees them. */
 const WIDE = {
@@ -103,39 +115,106 @@ export function DataTable<TFeatures extends TableFeatures, TData extends RowData
         </Table>
       </div>
 
-      <ul className={cn("grid gap-3 @xl:grid-cols-2", WIDE[wideAt].cards)} aria-label={label}>
+      <ul
+        className={cn("grid grid-cols-1 gap-2 @xl:grid-cols-2", WIDE[wideAt].cards)}
+        aria-label={label}
+      >
         {rows.map((row) => {
-          const cells = row.getAllCells()
-          const place = (cell: (typeof cells)[number]) => layout[cell.column.id]?.card ?? "field"
-          const title = cells.find((c) => place(c) === "title")
-          const actions = cells.find((c) => place(c) === "actions")
-          const fields = cells.filter((c) => place(c) === "field")
+          const cells = row.getAllCells().filter((cell) => {
+            const l = layout[cell.column.id]
+            const slot = l?.card ?? "field"
+            if (slot === "hidden") return false
+            if (l?.cardShow) return (l.cardShow as (r: TData) => boolean)(row.original)
+            if (slot !== "meta" && slot !== "amount") return true
+            const v = cell.getValue()
+            return v !== null && v !== undefined && v !== "" && v !== 0
+          })
+          const of = (slot: Slot) =>
+            cells.filter((c) => (layout[c.column.id]?.card ?? "field") === slot)
+          const [title] = of("title")
+          const [actions] = of("actions")
+          const badges = of("badge")
+          const [subtitle] = of("subtitle")
+          const meta = of("meta")
+          // The main figure (no label) first, labelled ones ("Balance", "GST") under it.
+          const amounts = of("amount").sort(
+            (a, b) =>
+              Number(Boolean(layout[a.column.id]?.cardLabel)) -
+              Number(Boolean(layout[b.column.id]?.cardLabel))
+          )
+          const fields = of("field")
+          const labelled = (cell: (typeof cells)[number]) => {
+            const text = layout[cell.column.id]?.cardLabel
+            return (
+              <>
+                {text && <span className="mr-1 text-muted-foreground">{text}</span>}
+                <FlexRender cell={cell} />
+              </>
+            )
+          }
           return (
-            <li key={row.id}>
-              <Card size="sm">
-                <CardContent className="flex flex-col gap-3">
-                  {(title ?? actions) && (
-                    <div className="flex min-w-0 items-start gap-2">
-                      <div className="min-w-0 flex-1 font-medium">
+            <li key={row.id} className="min-w-0">
+              <Card size="sm" className="gap-1">
+                <CardContent className="flex flex-col gap-1">
+                  {(title || actions || badges.length > 0) && (
+                    <div className="flex min-h-6 min-w-0 items-center gap-2">
+                      <div className="min-w-0 flex-1 truncate font-medium">
                         {title && <FlexRender cell={title} />}
                       </div>
+                      {badges.map((cell) => (
+                        <div key={cell.id} className="shrink-0">
+                          <FlexRender cell={cell} />
+                        </div>
+                      ))}
                       {actions && (
-                        <div className="-mt-1 -mr-1 shrink-0">
+                        <div className="-my-1 -mr-1 shrink-0">
                           <FlexRender cell={actions} />
                         </div>
                       )}
                     </div>
                   )}
-                  <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
-                    {fields.map((cell) => (
-                      <div key={cell.id} className="contents">
-                        <dt className="text-muted-foreground">{headerText(cell)}</dt>
-                        <dd className="min-w-0 truncate text-right">
-                          <FlexRender cell={cell} />
-                        </dd>
+                  {(subtitle || meta.length > 0 || amounts.length > 0) && (
+                    <div className="flex min-w-0 items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        {subtitle && (
+                          <div className="truncate">
+                            <FlexRender cell={subtitle} />
+                          </div>
+                        )}
+                        {meta.length > 0 && (
+                          <div className="truncate text-xs text-muted-foreground">
+                            {meta.map((cell, i) => (
+                              <span key={cell.id}>
+                                {i > 0 && " · "}
+                                {labelled(cell)}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    ))}
-                  </dl>
+                      {amounts.length > 0 && (
+                        <div className="flex shrink-0 flex-col items-end text-right">
+                          {amounts.map((cell, i) => (
+                            <div key={cell.id} className={cn(i > 0 && "text-xs")}>
+                              {labelled(cell)}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {fields.length > 0 && (
+                    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+                      {fields.map((cell) => (
+                        <div key={cell.id} className="contents">
+                          <dt className="text-muted-foreground">{headerText(cell)}</dt>
+                          <dd className="min-w-0 truncate text-right">
+                            <FlexRender cell={cell} />
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
                 </CardContent>
               </Card>
             </li>

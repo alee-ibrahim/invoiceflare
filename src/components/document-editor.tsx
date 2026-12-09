@@ -388,8 +388,8 @@ export function DocumentEditor({
                         )}
                       {invoices.map((i) => (
                         <NativeSelectOption key={i.id} value={i.id}>
-                          {i.number} · {formatDay(i.issueDate)} · {i.currency}{" "}
-                          {minorToDecimal(i.balance)} owed
+                          {i.number} · {formatDay(i.issueDate)} · {minorToDecimal(i.balance)}{" "}
+                          {i.currency} owed
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>

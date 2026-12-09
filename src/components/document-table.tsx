@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router"
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table"
 import { FileTextIcon } from "lucide-react"
+import { cn } from "cn"
 import * as React from "react"
 import { DataTable } from "@/components/data-table"
 import type { ColumnLayout } from "@/components/data-table"
@@ -92,7 +93,7 @@ function columnsFor(kind: DocumentKind, compact: boolean) {
       header: "Total",
       cell: (info) => <Money value={info.getValue()} currency={info.row.original.currency} />,
     }),
-    ...(kind === "invoice" && !compact
+    ...(kind === "invoice"
       ? [
           helper.accessor("balance", {
             header: "Balance",
@@ -101,7 +102,7 @@ function columnsFor(kind: DocumentKind, compact: boolean) {
                 <Money
                   value={info.getValue()}
                   currency={info.row.original.currency}
-                  className="font-medium"
+                  className={cn("font-medium", BALANCE_TONES[info.row.original.status])}
                 />
               ) : (
                 <span className="text-muted-foreground">–</span>
@@ -112,14 +113,26 @@ function columnsFor(kind: DocumentKind, compact: boolean) {
   ])
 }
 
+/** The balance in its status colour: red when late, amber when partly paid. */
+const BALANCE_TONES: Partial<Record<string, string>> = {
+  overdue: "text-red-700 dark:text-red-400",
+  partial: "text-amber-700 dark:text-amber-300",
+}
+
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
   number: { card: "title", className: "w-36" },
-  customerName: {},
-  issueDate: { className: "w-28" },
-  second: { className: "w-28" },
-  status: { className: "w-28" },
-  total: { className: "w-36 text-right" },
-  balance: { className: "w-36 text-right" },
+  status: { card: "badge", className: "w-28" },
+  customerName: { card: "subtitle" },
+  issueDate: { card: "meta", className: "w-28" },
+  second: { card: "meta", cardLabel: "due", className: "w-28" },
+  total: { card: "amount", className: "w-36 text-right" },
+  balance: {
+    card: "amount",
+    cardLabel: "Balance",
+    // On a card the total already says what is owed until something is paid.
+    cardShow: (d: DocumentSummary) => d.balance > 0 && d.balance !== d.total,
+    className: "w-36 text-right",
+  },
 }
 
 export function DocumentTable({
@@ -140,7 +153,7 @@ export function DocumentTable({
       table={table}
       layout={LAYOUT}
       label={KIND_LABELS[kind].many}
-      wideAt={kind === "invoice" && !compact ? "5xl" : "4xl"}
+      wideAt={kind === "invoice" ? "5xl" : "4xl"}
       empty={
         empty ?? (
           <Empty className="border">

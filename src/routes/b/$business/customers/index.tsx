@@ -83,11 +83,11 @@ const columns = helper.columns([
 
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
   name: { card: "title" },
-  tin: { className: "w-40" },
-  phone: { className: "w-36" },
-  invoiceCount: { className: "w-24 text-right" },
-  overdueMvr: { className: "w-40 text-right" },
-  balanceMvr: { className: "w-40 text-right" },
+  phone: { card: "subtitle", className: "w-36" },
+  tin: { card: "meta", cardLabel: "TIN", className: "w-40" },
+  invoiceCount: { card: "hidden", className: "w-24 text-right" },
+  balanceMvr: { card: "amount", className: "w-40 text-right" },
+  overdueMvr: { card: "amount", cardLabel: "Overdue", className: "w-40 text-right" },
 }
 
 function CustomersPage() {

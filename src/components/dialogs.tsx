@@ -29,7 +29,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { recordPaymentFn, sendDocumentFn } from "@/functions"
 import { useAppInfo, useBusiness } from "@/hooks/use-app-info"
-import { formatAmount, minorToDecimal, parseMoney } from "@/lib/money"
+import { formatMoney, minorToDecimal, parseMoney } from "@/lib/money"
 import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/schemas"
 
 /** Runs `action` and refreshes the page's data, with a toast either way. */
@@ -237,8 +237,7 @@ function PaymentDialogBody({
         <DialogHeader>
           <DialogTitle>Record a payment</DialogTitle>
           <DialogDescription>
-            Against {invoice.number}. Still owed: {invoice.currency} {formatAmount(invoice.balance)}
-            .
+            Against {invoice.number}. Still owed: {formatMoney(invoice.balance, invoice.currency)}.
           </DialogDescription>
         </DialogHeader>
         <FieldGroup className="grid gap-4 sm:grid-cols-2">

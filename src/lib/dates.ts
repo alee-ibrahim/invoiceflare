@@ -79,6 +79,13 @@ export function formatDay(date: string | null | undefined): string {
   return `${d} ${MONTHS[m - 1]} ${y}`
 }
 
+/** "9 Dec", with the year only when it is not `now`'s year ("9 Dec 2025"). */
+export function formatShortDay(date: string, now: string): string {
+  const [y, m, d] = parts(date)
+  const day = `${d} ${MONTHS[m - 1]}`
+  return date.slice(0, 4) === now.slice(0, 4) ? day : `${day} ${y}`
+}
+
 /** "09/12/2026", the way dates are printed on Maldivian documents. */
 export function formatDayNumeric(date: string): string {
   const [y, m, d] = parts(date)

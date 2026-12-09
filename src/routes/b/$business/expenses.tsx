@@ -162,10 +162,10 @@ const columns = helper.columns([
 ])
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
   vendor: { card: "title" },
-  date: { className: "w-32" },
-  category: { className: "w-48" },
-  gst: { className: "w-36 text-right" },
-  amount: { className: "w-40 text-right" },
+  date: { card: "meta", className: "w-32" },
+  category: { card: "subtitle", className: "w-48" },
+  gst: { card: "amount", cardLabel: "GST", className: "w-36 text-right" },
+  amount: { card: "amount", className: "w-40 text-right" },
   actions: { className: "w-14", card: "actions" },
 }
 

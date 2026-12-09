@@ -3,6 +3,7 @@ import {
   divRound,
   formatAmount,
   formatFx,
+  formatMoney,
   formatQuantity,
   parseFx,
   parseMoney,
@@ -37,6 +38,8 @@ describe("money", () => {
   it("parses and formats amounts without floating point", () => {
     expect(parseMoney("1,234.5")).toBe(123450)
     expect(parseMoney("MVR 12")).toBe(1200)
+    expect(parseMoney("1,104,518.00 MVR")).toBe(110451800)
+    expect(formatMoney(110451800, "USD")).toBe("1,104,518.00 USD")
     expect(parseMoney("0.1")).toBe(10)
     expect(parseMoney("-3.07")).toBe(-307)
     expect(parseMoney("1.005")).toBeNull()

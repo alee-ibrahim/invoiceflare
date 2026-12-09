@@ -1,5 +1,5 @@
 /** Expenses. Their receipts are attachments (src/server/attachments.ts). */
-import { formatAmount, toMvr } from "@/lib/money"
+import { formatMoney, toMvr } from "@/lib/money"
 import type { ExpenseInput, ExpensesSearch } from "@/lib/schemas"
 import { attachmentsCleanup, deleteObjects } from "./attachments"
 import { auditStatement } from "./audit"
@@ -230,7 +230,7 @@ export async function createExpense(
       action: "expense.create",
       entity: "expense",
       entityId: id,
-      summary: `Recorded ${input.currency} ${formatAmount(input.amount)} to ${input.vendor} (${input.category})${recurringId ? " on schedule" : ""}`,
+      summary: `Recorded ${formatMoney(input.amount, input.currency)} to ${input.vendor} (${input.category})${recurringId ? " on schedule" : ""}`,
     }),
   ])
   return id
@@ -278,7 +278,7 @@ export async function updateExpense(
       action: "expense.update",
       entity: "expense",
       entityId: id,
-      summary: `Edited expense to ${input.vendor}: ${before.currency} ${formatAmount(before.amount)} → ${input.currency} ${formatAmount(input.amount)}`,
+      summary: `Edited expense to ${input.vendor}: ${formatMoney(before.amount, before.currency)} → ${formatMoney(input.amount, input.currency)}`,
     }),
   ])
 }
@@ -300,7 +300,7 @@ export async function deleteExpense(
       action: "expense.delete",
       entity: "expense",
       entityId: id,
-      summary: `Deleted expense to ${row.vendor}, ${row.currency} ${formatAmount(row.amount)} on ${row.date}`,
+      summary: `Deleted expense to ${row.vendor}, ${formatMoney(row.amount, row.currency)} on ${row.date}`,
     }),
   ])
   await deleteObjects(bucket, row.receipt_key ? [...files.keys, row.receipt_key] : files.keys)

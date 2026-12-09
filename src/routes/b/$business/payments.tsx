@@ -13,7 +13,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { listPaymentsFn } from "@/functions"
 import { formatDay } from "@/lib/dates"
-import { formatAmount } from "@/lib/money"
+import { formatMoney } from "@/lib/money"
 import { methodLabel } from "@/lib/schemas"
 import type { PaymentSummary } from "@/server/payments"
 
@@ -37,7 +37,7 @@ function FilesCell({ payment }: { payment: PaymentSummary }) {
     <div className="flex justify-end">
       <PaymentAttachmentsButton
         count={payment.attachmentCount}
-        label={`${payment.customerName} ${payment.currency} ${formatAmount(payment.amount)}`}
+        label={`${payment.customerName} ${formatMoney(payment.amount, payment.currency)}`}
         onClick={() => open(payment)}
       />
     </div>
@@ -96,12 +96,12 @@ const columns = helper.columns([
   }),
 ])
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
-  date: { className: "w-32" },
+  date: { card: "meta", className: "w-32" },
   customerName: { card: "title" },
-  invoiceNumber: { className: "w-40" },
-  method: { className: "w-44" },
-  reference: { className: "w-40" },
-  amount: { className: "w-40 text-right" },
+  invoiceNumber: { card: "subtitle", className: "w-40" },
+  method: { card: "meta", className: "w-44" },
+  reference: { card: "meta", className: "w-40" },
+  amount: { card: "amount", className: "w-40 text-right" },
   files: { className: "w-20", card: "actions" },
 }
 
@@ -115,7 +115,7 @@ function PaymentsPage() {
     (p: PaymentSummary) =>
       setFiles({
         id: p.id,
-        label: `${p.customerName} · ${p.invoiceNumber ?? ""} · ${p.currency} ${formatAmount(p.amount)} on ${formatDay(p.date)}${p.reference ? ` · ${p.reference}` : ""}`,
+        label: `${p.customerName} · ${p.invoiceNumber ?? ""} · ${formatMoney(p.amount, p.currency)} on ${formatDay(p.date)}${p.reference ? ` · ${p.reference}` : ""}`,
       }),
     []
   )

@@ -21,8 +21,25 @@ export interface MonthPoint {
   expenses: number
 }
 
+/** An issued invoice still (partly) unpaid, for the dashboard's "To collect" table. */
+export interface UnpaidInvoice {
+  id: string
+  number: string | null
+  customerName: string
+  issueDate: string
+  status: "sent" | "partial" | "overdue"
+  /** What is still owed, in MVR. */
+  balanceMvr: number
+}
+
+/** How many unpaid invoices the dashboard lists before it links to the rest. */
+export const DASHBOARD_UNPAID_LIMIT = 8
+
 export interface Dashboard {
+  /** Issued invoices only (sent, partly paid, overdue): not drafts, quotes, paid or void. */
   owed: number
+  /** The oldest unpaid invoices first, at most DASHBOARD_UNPAID_LIMIT. */
+  unpaid: Array<UnpaidInvoice>
   overdue: number
   overdueCount: number
   openCount: number
@@ -75,7 +92,7 @@ export async function dashboard(s: Scope, today: string, filing: FilingPeriod): 
   const db = s.db
   const monthStart = startOfMonth(today)
   const from12 = addMonths(monthStart, -11)
-  const [open, overdue, drafts, quotes] = await db.batch([
+  const [open, overdue, drafts, quotes, unpaid] = await db.batch([
     db
       .prepare(
         `SELECT COALESCE(SUM(${BALANCE_MVR_SQL}), 0) AS owed, COUNT(*) AS n FROM documents d
@@ -96,6 +113,14 @@ export async function dashboard(s: Scope, today: string, filing: FilingPeriod): 
         "SELECT COUNT(*) AS n, COALESCE(SUM(total_mvr), 0) AS value FROM documents WHERE business_id = ? AND kind = 'quote' AND status = 'sent'"
       )
       .bind(s.bid),
+    db
+      .prepare(
+        `SELECT d.id, d.number, d.customer_name AS customerName, d.issue_date AS issueDate,
+          d.status, ${BALANCE_MVR_SQL} AS balanceMvr FROM documents d
+       WHERE d.business_id = ? AND d.kind = 'invoice' AND d.status IN ('sent', 'partial', 'overdue')
+       ORDER BY d.issue_date, d.created_at LIMIT ?`
+      )
+      .bind(s.bid, DASHBOARD_UNPAID_LIMIT),
   ])
   const sales = await salesByMonth(s, from12, today)
   const expenses = await expensesByMonth(s, from12, today)
@@ -111,6 +136,7 @@ export async function dashboard(s: Scope, today: string, filing: FilingPeriod): 
   const q = quotes!.results[0] as { n: number; value: number }
   return {
     owed: o.owed,
+    unpaid: unpaid!.results as Array<UnpaidInvoice>,
     openCount: o.n,
     overdue: od.owed,
     overdueCount: od.n,

@@ -12,7 +12,7 @@ import { Tabs, TabsTrigger } from "@/components/ui/tabs"
 import { reportFn } from "@/functions"
 import { useAppInfo } from "@/hooks/use-app-info"
 import { addMonths, endOfMonth, formatDay, formatMonth, startOfMonth } from "@/lib/dates"
-import { formatAmount, formatQuantity } from "@/lib/money"
+import { formatAmount, formatMoney, formatQuantity } from "@/lib/money"
 import { AGING_BUCKETS } from "@/lib/aging"
 import { dateSchema } from "@/lib/schemas"
 
@@ -280,7 +280,7 @@ function ReportBody({ result, from, to }: { result: Result; from: string; to: st
           <CardHeader>
             <CardTitle>Who owes what, by how late</CardTitle>
             <CardDescription>
-              Open invoices today, in MVR. Total owed MVR {m(d.total)}.
+              Open invoices today, in MVR. Total owed {formatMoney(d.total, "MVR")}.
             </CardDescription>
           </CardHeader>
           <CardContent className="@container">

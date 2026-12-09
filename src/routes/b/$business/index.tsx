@@ -1,4 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router"
+import { cn } from "cn"
 import {
   AlertTriangleIcon,
   FilePlusIcon,
@@ -24,11 +25,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { dashboardFn, homeFn } from "@/functions"
 import { useAppInfo, useCan } from "@/hooks/use-app-info"
-import { formatDay, formatMonth } from "@/lib/dates"
-import { formatAmount } from "@/lib/money"
+import { formatDay, formatMonth, formatShortDay } from "@/lib/dates"
+import { formatAmount, formatMoney } from "@/lib/money"
 import { periodLabel } from "@/lib/mira"
+import type { UnpaidInvoice } from "@/server/reports"
 
 export const Route = createFileRoute("/b/$business/")({
   loader: async ({ params }) => {
@@ -105,12 +116,12 @@ function MonthChart({
             <div
               className="w-1/2 max-w-4 rounded-t-sm bg-primary"
               style={{ height: `${Math.max(1, (m.sales / max) * 100)}%` }}
-              title={`${formatMonth(m.month)} sales: MVR ${formatAmount(m.sales)}`}
+              title={`${formatMonth(m.month)} sales: ${formatMoney(m.sales, "MVR")}`}
             />
             <div
               className="w-1/2 max-w-4 rounded-t-sm bg-amber-500/80"
               style={{ height: `${Math.max(1, (m.expenses / max) * 100)}%` }}
-              title={`${formatMonth(m.month)} expenses: MVR ${formatAmount(m.expenses)}`}
+              title={`${formatMonth(m.month)} expenses: ${formatMoney(m.expenses, "MVR")}`}
             />
           </div>
         ))}
@@ -184,35 +195,36 @@ function DashboardPage() {
 
       {figures && (
         <>
-          <StatGrid cols={4}>
-            <Stat
-              label="Owed to you"
-              value={<Money value={figures.owed} />}
-              hint={`${figures.openCount} open invoice${figures.openCount === 1 ? "" : "s"}`}
-              icon={WalletIcon}
-              to="/b/$business/invoices"
+          <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <ToCollect
+              rows={figures.unpaid}
+              total={figures.owed}
+              count={figures.openCount}
+              today={info.today}
             />
-            <Stat
-              label="Overdue"
-              value={<Money value={figures.overdue} />}
-              hint={`${figures.overdueCount} invoice${figures.overdueCount === 1 ? "" : "s"} past due`}
-              icon={AlertTriangleIcon}
-              tone={figures.overdue > 0 ? "danger" : "default"}
-            />
-            <Stat
-              label="Sales this month"
-              value={<Money value={figures.salesThisMonth} />}
-              hint={`Expenses MVR ${formatAmount(figures.expensesThisMonth)}`}
-              icon={TrendingUpIcon}
-            />
-            <Stat
-              label={`GST so far, ${periodLabel(figures.gstPeriod)}`}
-              value={<Money value={figures.gstNetSoFar} />}
-              hint={`Return due by ${formatDay(figures.gstPeriodDue)}`}
-              icon={LandmarkIcon}
-              to="/b/$business/mira"
-            />
-          </StatGrid>
+            <StatGrid cols={2}>
+              <Stat
+                label="Overdue"
+                value={<Money value={figures.overdue} />}
+                hint={`${figures.overdueCount} invoice${figures.overdueCount === 1 ? "" : "s"} past due`}
+                icon={AlertTriangleIcon}
+                tone={figures.overdue > 0 ? "danger" : "default"}
+              />
+              <Stat
+                label="Sales this month"
+                value={<Money value={figures.salesThisMonth} />}
+                hint={`Expenses ${formatMoney(figures.expensesThisMonth, "MVR")}`}
+                icon={TrendingUpIcon}
+              />
+              <Stat
+                label={`GST so far, ${periodLabel(figures.gstPeriod)}`}
+                value={<Money value={figures.gstNetSoFar} />}
+                hint={`Return due by ${formatDay(figures.gstPeriodDue)}`}
+                icon={LandmarkIcon}
+                to="/b/$business/mira"
+              />
+            </StatGrid>
+          </div>
 
           <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
             <Card className="lg:col-span-2">
@@ -241,7 +253,7 @@ function DashboardPage() {
                   label="Quotes awaiting reply"
                   value={figures.quotesOpen}
                   extra={
-                    figures.quotesOpen ? `MVR ${formatAmount(figures.quotesOpenValue)}` : undefined
+                    figures.quotesOpen ? formatMoney(figures.quotesOpenValue, "MVR") : undefined
                   }
                   to="/b/$business/quotes"
                 />
@@ -283,6 +295,130 @@ function DashboardPage() {
         </CardContent>
       </Card>
     </Page>
+  )
+}
+
+/** "690,768" when every figure in the table is whole, "690,768.00" otherwise, so the column lines up. */
+const owedFigure = (minor: number, whole: boolean) =>
+  whole ? formatAmount(minor).replace(/\.00$/, "") : formatAmount(minor)
+
+/**
+ * Who owes what, at a glance: one row per issued invoice not yet settled
+ * (sent, partly paid or overdue; never drafts, quotes or void), oldest first,
+ * in MVR. A real three-column table at every width: it is narrow enough.
+ */
+function ToCollect({
+  rows,
+  total,
+  count,
+  today,
+}: {
+  rows: Array<UnpaidInvoice>
+  total: number
+  count: number
+  today: string
+}) {
+  const more = count > rows.length
+  const whole = total % 100 === 0 && rows.every((r) => r.balanceMvr % 100 === 0)
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <WalletIcon className="size-4 text-muted-foreground" />
+          To collect
+        </CardTitle>
+        <CardDescription>
+          {count === 0
+            ? "Every issued invoice is paid."
+            : `${count} unpaid invoice${count === 1 ? "" : "s"}, oldest first`}
+        </CardDescription>
+        {count > 0 && (
+          <CardAction>
+            <Button
+              variant="ghost"
+              size="sm"
+              nativeButton={false}
+              render={
+                <Link
+                  from="/b/$business"
+                  to="/b/$business/invoices"
+                  search={{ status: "unpaid", page: 1 }}
+                />
+              }
+            >
+              {more ? `View all ${count}` : "View all"}
+            </Button>
+          </CardAction>
+        )}
+      </CardHeader>
+      {count > 0 && (
+        <CardContent>
+          <Table className="table-fixed text-[13px] sm:text-sm" aria-label="Unpaid invoices">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="h-8 w-[32%] px-2 sm:w-[38%]">Customer</TableHead>
+                <TableHead className="h-8 px-2">Invoice</TableHead>
+                <TableHead className="h-8 w-[5.75rem] px-2 text-right sm:w-36">
+                  Owed (MVR)
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.id} className="relative">
+                  <TableCell
+                    className="px-2 py-1.5 font-medium whitespace-normal"
+                    title={r.customerName}
+                  >
+                    <span className="line-clamp-2 break-words">{r.customerName}</span>
+                  </TableCell>
+                  <TableCell className="px-2 py-1.5">
+                    <Link
+                      from="/b/$business"
+                      to="/b/$business/invoices/$id"
+                      params={{ id: r.id }}
+                      className="figures block truncate underline-offset-4 after:absolute after:inset-0 hover:underline"
+                    >
+                      {r.number}
+                    </Link>
+                    <span className="block text-xs text-muted-foreground">
+                      {formatShortDay(r.issueDate, today)}
+                      {r.status === "partial" && (
+                        <span className="block text-amber-700 dark:text-amber-300">
+                          partly paid
+                        </span>
+                      )}
+                      {r.status === "overdue" && (
+                        <span className="block text-red-700 dark:text-red-300">overdue</span>
+                      )}
+                    </span>
+                  </TableCell>
+                  <TableCell
+                    className={cn(
+                      "figures px-2 py-1.5 text-right font-medium",
+                      r.status === "overdue" && "text-red-700 dark:text-red-400"
+                    )}
+                  >
+                    {owedFigure(r.balanceMvr, whole)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+            <TableFooter>
+              <TableRow>
+                <TableCell className="px-2 py-2 font-semibold">
+                  {more ? `Total, all ${count}` : "Total"}
+                </TableCell>
+                <TableCell className="px-2 py-2" />
+                <TableCell className="figures px-2 py-2 text-right font-semibold">
+                  {owedFigure(total, whole)}
+                </TableCell>
+              </TableRow>
+            </TableFooter>
+          </Table>
+        </CardContent>
+      )}
+    </Card>
   )
 }
 
