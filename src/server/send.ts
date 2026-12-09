@@ -20,6 +20,7 @@ import type { PdfAssets } from "./pdf"
 export interface AppEnv extends EmailEnv, SettingsEnv {
   DB: D1Database
   FILES: R2Bucket
+  CF_ACCESS_API_TOKEN?: string
 }
 
 export async function pdfAssets(bucket: R2Bucket, business: Business): Promise<PdfAssets> {

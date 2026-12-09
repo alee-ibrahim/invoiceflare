@@ -44,6 +44,10 @@ easy to break.
   take a business id from the client.
 - A business's own hostname (`<slug>.BASE_DOMAIN` or a verified `business_domains` row) serves
   that business only: `src/server/hosts.ts`, enforced in `src/server.ts` and `secure()`.
+- **Access follows the members** (`src/server/access-sync.ts`): every change to who may sign
+  in (members, admins, archiving, business domains) calls `syncAccess` after it is saved. It
+  PUTs the full list (idempotent), never throws, and touches only its own policy; a failure is
+  recorded, shown on the Members page, and repaired by the next sync or the daily cron.
 - Admins (users.is_admin) manage businesses (`secureInstall`), but see a business's data only
   through a membership.
 

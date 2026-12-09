@@ -28,6 +28,7 @@ import {
   sendSchema,
   slugSchema,
 } from "@/lib/schemas"
+import { accessState, memberAccess, syncAccess } from "@/server/access-sync"
 import {
   ATTACHMENT_ENTITIES,
   deleteAttachment,
@@ -144,26 +145,40 @@ export const listBusinessesFn = createServerFn({ method: "GET" }).handler(({ con
   }))
 )
 
+/**
+ * After any change to who may sign in: push the full list to Cloudflare
+ * Access. The change itself is already saved; a failed sync is recorded and
+ * shown with a retry, never thrown.
+ */
+const syncAccessAfter = (by: string, bid: string | null = null) =>
+  syncAccess(appEnv, { actor: by, bid })
+
 export const createBusinessFn = createServerFn({ method: "POST" })
   .validator(newBusinessSchema)
   .handler(({ context, data }) =>
-    secureInstall(context, { admin: true }, (person, db) => createBusiness(db, data, person.email))
+    secureInstall(context, { admin: true }, async (person, db) => {
+      const id = await createBusiness(db, data, person.email)
+      await syncAccessAfter(person.email)
+      return id
+    })
   )
 
 export const archiveBusinessFn = createServerFn({ method: "POST" })
   .validator(z.object({ id: idSchema, archived: z.boolean() }))
   .handler(({ context, data }) =>
-    secureInstall(context, { admin: true }, (person, db) =>
-      setBusinessArchived(db, data.id, data.archived, person.email)
-    )
+    secureInstall(context, { admin: true }, async (person, db) => {
+      await setBusinessArchived(db, data.id, data.archived, person.email)
+      return { access: await syncAccessAfter(person.email) }
+    })
   )
 
 export const setAdminFn = createServerFn({ method: "POST" })
   .validator(z.object({ email: z.email(), admin: z.boolean() }))
   .handler(({ context, data }) =>
-    secureInstall(context, { admin: true }, (person, db) =>
-      setAdmin(db, data.email.toLowerCase(), data.admin, person.email)
-    )
+    secureInstall(context, { admin: true }, async (person, db) => {
+      await setAdmin(db, data.email.toLowerCase(), data.admin, person.email)
+      return { access: await syncAccessAfter(person.email) }
+    })
   )
 
 export const listDomainsFn = createServerFn({ method: "GET" })
@@ -179,17 +194,20 @@ export const listDomainsFn = createServerFn({ method: "GET" })
 export const saveDomainFn = createServerFn({ method: "POST" })
   .validator(domainSchema.extend({ businessId: idSchema }))
   .handler(({ context, data }) =>
-    secureInstall(context, { admin: true }, (person, db) =>
-      saveDomain(db, appEnv, data.businessId, data, person.email)
-    )
+    secureInstall(context, { admin: true }, async (person, db) => {
+      await saveDomain(db, appEnv, data.businessId, data, person.email)
+      // A domain with its own Access app gets the managed policy attached.
+      return { access: await syncAccessAfter(person.email, data.businessId) }
+    })
   )
 
 export const removeDomainFn = createServerFn({ method: "POST" })
   .validator(z.object({ businessId: idSchema, hostname: z.string().max(253) }))
   .handler(({ context, data }) =>
-    secureInstall(context, { admin: true }, (person, db) =>
-      removeDomain(db, data.businessId, data.hostname.toLowerCase(), person.email)
-    )
+    secureInstall(context, { admin: true }, async (person, db) => {
+      await removeDomain(db, data.businessId, data.hostname.toLowerCase(), person.email)
+      return { access: await syncAccessAfter(person.email, data.businessId) }
+    })
   )
 
 /* One business: who I am in it, and its defaults */
@@ -716,23 +734,46 @@ export const saveBusinessFn = createServerFn({ method: "POST" })
 export const listMembersFn = createServerFn({ method: "GET" })
   .validator(biz)
   .handler(({ context, data }) =>
-    secure(context, data.business, "users.manage", (call) => listMembers(call.s))
+    secure(context, data.business, "users.manage", async (call) => {
+      const state = await accessState(call.s.db, call.env)
+      const members = await listMembers(call.s)
+      return {
+        members: members.map((m) => ({ ...m, access: memberAccess(state, m.email) })),
+        access: {
+          enabled: state.enabled,
+          syncedAt: state.syncedAt,
+          lastAttemptAt: state.lastAttemptAt,
+          lastError: state.lastError,
+        },
+      }
+    })
   )
 
 export const saveMemberFn = createServerFn({ method: "POST" })
   .validator(biz.extend({ member: memberSchema }))
   .handler(({ context, data }) =>
-    secure(context, data.business, "users.manage", (call) =>
-      saveMember(call.s, data.member, call.by)
-    )
+    secure(context, data.business, "users.manage", async (call) => {
+      await saveMember(call.s, data.member, call.by)
+      return { access: await syncAccessAfter(call.by, call.s.bid) }
+    })
   )
 
 export const removeMemberFn = createServerFn({ method: "POST" })
   .validator(biz.extend({ email: z.email() }))
   .handler(({ context, data }) =>
-    secure(context, data.business, "users.manage", (call) =>
-      removeMember(call.s, data.email.toLowerCase(), call.by)
-    )
+    secure(context, data.business, "users.manage", async (call) => {
+      await removeMember(call.s, data.email.toLowerCase(), call.by)
+      return { access: await syncAccessAfter(call.by, call.s.bid) }
+    })
+  )
+
+/** Pushes the member list to Cloudflare Access again, after a failed sync. */
+export const retryAccessSyncFn = createServerFn({ method: "POST" })
+  .validator(biz)
+  .handler(({ context, data }) =>
+    secure(context, data.business, "users.manage", async (call) => ({
+      access: await syncAccessAfter(call.by, call.s.bid),
+    }))
   )
 
 export const auditFn = createServerFn({ method: "GET" })

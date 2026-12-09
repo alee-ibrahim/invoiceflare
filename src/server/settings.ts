@@ -17,6 +17,8 @@ export const SETTING_NAMES = [
   "OWNER_EMAIL",
   "BASE_DOMAIN",
   "FALLBACK_ORIGIN",
+  "CF_ACCOUNT_ID",
+  "CF_ACCESS_APP_IDS",
 ] as const
 
 export type SettingName = (typeof SETTING_NAMES)[number]
@@ -56,6 +58,10 @@ const DESCRIPTIONS: Record<SettingName, string> = {
     "optional: a domain whose subdomains are businesses, e.g. <code>bills.example.com</code> for <code>palm.bills.example.com</code>.",
   FALLBACK_ORIGIN:
     "optional: the Cloudflare for SaaS fallback origin that customers' own domains point a CNAME at.",
+  CF_ACCOUNT_ID:
+    "optional: the Cloudflare account id, for keeping Access in step with members (with the <code>CF_ACCESS_API_TOKEN</code> secret).",
+  CF_ACCESS_APP_IDS:
+    "optional: more Access application ids (comma-separated) to attach the managed members policy to.",
 }
 
 /**
