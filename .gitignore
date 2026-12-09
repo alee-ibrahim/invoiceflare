@@ -1,0 +1,13 @@
+node_modules
+.DS_Store
+dist
+.tanstack
+.wrangler
+*.local
+.env*
+*.tsbuildinfo
+
+# local Worker secrets
+.dev.vars
+.dev.vars.*
+!.dev.vars.sample

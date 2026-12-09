@@ -1,0 +1,158 @@
+/** Payments against invoices. Each one updates the invoice's paid figure and status. */
+import { formatAmount, toMvr } from "@/lib/money"
+import type { PaymentInput } from "@/lib/schemas"
+import { auditStatement } from "./audit"
+import { likePattern, newId, now, pageOf } from "./db"
+import type { Page } from "./db"
+import { getDocumentRow, refreshInvoice } from "./documents"
+import { invalid, notFound } from "./errors"
+
+export interface PaymentSummary {
+  id: string
+  invoiceId: string
+  invoiceNumber: string | null
+  customerId: string
+  customerName: string
+  currency: "MVR" | "USD"
+  date: string
+  amount: number
+  amountMvr: number
+  method: string
+  bank: string
+  reference: string
+  createdBy: string
+  createdAt: number
+}
+
+interface PaymentRow {
+  id: string
+  invoice_id: string
+  invoice_number: string | null
+  customer_id: string
+  customer_name: string
+  currency: "MVR" | "USD"
+  date: string
+  amount: number
+  amount_mvr: number
+  method: string
+  bank: string
+  reference: string
+  created_by: string
+  created_at: number
+}
+
+const toSummary = (r: PaymentRow): PaymentSummary => ({
+  id: r.id,
+  invoiceId: r.invoice_id,
+  invoiceNumber: r.invoice_number,
+  customerId: r.customer_id,
+  customerName: r.customer_name,
+  currency: r.currency,
+  date: r.date,
+  amount: r.amount,
+  amountMvr: r.amount_mvr,
+  method: r.method,
+  bank: r.bank,
+  reference: r.reference,
+  createdBy: r.created_by,
+  createdAt: r.created_at,
+})
+
+export async function listPayments(
+  db: D1Database,
+  opts: { q?: string; page: number; size?: number }
+): Promise<Page<PaymentSummary>> {
+  const size = opts.size ?? 25
+  const where: Array<string> = []
+  const args: Array<unknown> = []
+  if (opts.q) {
+    where.push(
+      "(d.number LIKE ? ESCAPE '\\' OR d.customer_name LIKE ? ESCAPE '\\' OR p.reference LIKE ? ESCAPE '\\')"
+    )
+    const p = likePattern(opts.q)
+    args.push(p, p, p)
+  }
+  const clause = where.length ? `WHERE ${where.join(" AND ")}` : ""
+  const from = "FROM payments p JOIN documents d ON d.id = p.invoice_id"
+  const [count, rows] = await db.batch([
+    db.prepare(`SELECT COUNT(*) AS n ${from} ${clause}`).bind(...args),
+    db
+      .prepare(
+        `SELECT p.*, d.number AS invoice_number, d.customer_name, d.currency ${from} ${clause}
+         ORDER BY p.date DESC, p.created_at DESC LIMIT ? OFFSET ?`
+      )
+      .bind(...args, size, (opts.page - 1) * size),
+  ])
+  const total = (count!.results[0] as { n: number }).n
+  return pageOf((rows!.results as Array<PaymentRow>).map(toSummary), total, opts.page, size)
+}
+
+export async function recordPayment(
+  db: D1Database,
+  input: PaymentInput,
+  by: string,
+  today: string
+): Promise<string> {
+  const invoice = await getDocumentRow(db, input.invoiceId)
+  if (invoice.kind !== "invoice") throw invalid("Payments are recorded against invoices.")
+  if (invoice.status === "draft") throw invalid("Issue the invoice before recording a payment.")
+  if (invoice.status === "void") throw invalid("This invoice is void.")
+  const balance = invoice.total - invoice.paid - invoice.credited
+  if (input.amount > balance) {
+    throw invalid(
+      `That is more than the ${invoice.currency} ${formatAmount(balance)} still owed on ${invoice.number}.`
+    )
+  }
+  const id = newId()
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO payments (id, invoice_id, customer_id, date, amount, amount_mvr, method, bank,
+          reference, notes, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .bind(
+        id,
+        invoice.id,
+        invoice.customer_id,
+        input.date,
+        input.amount,
+        toMvr(input.amount, invoice.exchange_rate),
+        input.method,
+        input.bank,
+        input.reference,
+        input.notes,
+        by,
+        now()
+      ),
+    auditStatement(db, {
+      actor: by,
+      action: "payment.create",
+      entity: "invoice",
+      entityId: invoice.id,
+      summary: `Recorded ${invoice.currency} ${formatAmount(input.amount)} against ${invoice.number}${input.reference ? ` (ref ${input.reference})` : ""}`,
+    }),
+  ])
+  await refreshInvoice(db, invoice.id, today)
+  return id
+}
+
+export async function deletePayment(db: D1Database, id: string, by: string, today: string) {
+  const row = await db
+    .prepare(
+      "SELECT p.*, d.number AS invoice_number, d.currency FROM payments p JOIN documents d ON d.id = p.invoice_id WHERE p.id = ?"
+    )
+    .bind(id)
+    .first<PaymentRow>()
+  if (!row) throw notFound("That payment")
+  await db.batch([
+    db.prepare("DELETE FROM payments WHERE id = ?").bind(id),
+    auditStatement(db, {
+      actor: by,
+      action: "payment.delete",
+      entity: "invoice",
+      entityId: row.invoice_id,
+      summary: `Removed a ${row.currency} ${formatAmount(row.amount)} payment from ${row.invoice_number}`,
+    }),
+  ])
+  await refreshInvoice(db, row.invoice_id, today)
+}

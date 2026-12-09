@@ -1,0 +1,157 @@
+import { Link } from "@tanstack/react-router"
+import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table"
+import { FileTextIcon } from "lucide-react"
+import * as React from "react"
+import { DataTable } from "@/components/data-table"
+import type { ColumnLayout } from "@/components/data-table"
+import { Money } from "@/components/money"
+import { StatusBadge } from "@/components/status-badge"
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { formatDay } from "@/lib/dates"
+import type { DocumentKind } from "@/lib/status"
+import { KIND_LABELS } from "@/lib/status"
+import type { DocumentSummary } from "@/server/documents"
+
+const features = tableFeatures({})
+const helper = createColumnHelper<typeof features, DocumentSummary>()
+
+export const KIND_PATHS: Record<DocumentKind, "/invoices" | "/quotes" | "/credit-notes"> = {
+  invoice: "/invoices",
+  quote: "/quotes",
+  credit_note: "/credit-notes",
+}
+
+export const DETAIL_PATHS = {
+  invoice: "/invoices/$id",
+  quote: "/quotes/$id",
+  credit_note: "/credit-notes/$id",
+} as const
+
+export const EDIT_PATHS = {
+  invoice: "/invoices/$id/edit",
+  quote: "/quotes/$id/edit",
+  credit_note: "/credit-notes/$id/edit",
+} as const
+
+export function DocumentLink({ doc }: { doc: Pick<DocumentSummary, "id" | "kind" | "number"> }) {
+  return (
+    <Link
+      to={DETAIL_PATHS[doc.kind]}
+      params={{ id: doc.id }}
+      className="block truncate font-medium underline-offset-4 hover:underline"
+    >
+      {doc.number ?? <span className="text-muted-foreground italic">Draft</span>}
+    </Link>
+  )
+}
+
+function columnsFor(kind: DocumentKind, compact: boolean) {
+  return helper.columns([
+    helper.accessor("number", {
+      header: KIND_LABELS[kind].one,
+      cell: (info) => <DocumentLink doc={info.row.original} />,
+    }),
+    helper.accessor("customerName", {
+      header: "Customer",
+      cell: (info) => (
+        <Link
+          to="/customers/$id"
+          params={{ id: info.row.original.customerId }}
+          className="truncate underline-offset-4 hover:underline"
+          title={info.getValue()}
+        >
+          {info.getValue()}
+        </Link>
+      ),
+    }),
+    helper.accessor("issueDate", {
+      header: "Date",
+      cell: (info) => formatDay(info.getValue()),
+    }),
+    ...(compact || kind === "credit_note"
+      ? []
+      : [
+          helper.accessor(kind === "quote" ? "validUntil" : "dueDate", {
+            id: "second",
+            header: kind === "quote" ? "Valid until" : "Due",
+            cell: (info) =>
+              info.getValue() ? (
+                formatDay(info.getValue())
+              ) : (
+                <span className="text-muted-foreground">–</span>
+              ),
+          }),
+        ]),
+    helper.accessor("status", {
+      header: "Status",
+      cell: (info) => <StatusBadge status={info.getValue()} />,
+    }),
+    helper.accessor("total", {
+      header: "Total",
+      cell: (info) => <Money value={info.getValue()} currency={info.row.original.currency} />,
+    }),
+    ...(kind === "invoice" && !compact
+      ? [
+          helper.accessor("balance", {
+            header: "Balance",
+            cell: (info) =>
+              info.getValue() > 0 ? (
+                <Money
+                  value={info.getValue()}
+                  currency={info.row.original.currency}
+                  className="font-medium"
+                />
+              ) : (
+                <span className="text-muted-foreground">–</span>
+              ),
+          }),
+        ]
+      : []),
+  ])
+}
+
+const LAYOUT: Partial<Record<string, ColumnLayout>> = {
+  number: { card: "title", className: "w-36" },
+  customerName: {},
+  issueDate: { className: "w-28" },
+  second: { className: "w-28" },
+  status: { className: "w-28" },
+  total: { className: "w-36 text-right" },
+  balance: { className: "w-36 text-right" },
+}
+
+export function DocumentTable({
+  kind,
+  rows,
+  compact = false,
+  empty,
+}: {
+  kind: DocumentKind
+  rows: Array<DocumentSummary>
+  compact?: boolean
+  empty?: React.ReactNode
+}) {
+  const columns = React.useMemo(() => columnsFor(kind, compact), [kind, compact])
+  const table = useTable({ features, columns, data: rows, getRowId: (d) => d.id })
+  return (
+    <DataTable
+      table={table}
+      layout={LAYOUT}
+      label={KIND_LABELS[kind].many}
+      wideAt={kind === "invoice" && !compact ? "5xl" : "4xl"}
+      empty={
+        empty ?? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <FileTextIcon />
+              </EmptyMedia>
+              <EmptyTitle>No {KIND_LABELS[kind].many.toLowerCase()} yet</EmptyTitle>
+              <EmptyDescription>They will show up here once you create one.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )
+      }
+    />
+  )
+}

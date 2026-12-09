@@ -1,0 +1,66 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "invoiceflare",
+  "main": "src/server.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Access is attached to hostnames, not to the Worker. A workers.dev or
+  // preview hostname would serve the app with no Access in front of it, so
+  // neither may ever be turned on.
+  "workers_dev": false,
+  "preview_urls": false,
+
+  // CONSOLE_HOST serves the app, behind Cloudflare Access. Public document
+  // links (/s/<token>) are served on it too, or on a separate PUBLIC_HOST.
+  // Attach the hostname(s) as custom domains, here (uncomment, with your
+  // hostnames) or in the dashboard under the Worker's Settings → Domains &
+  // Routes. Requests to any other hostname get a 404.
+  // "routes": [
+  //   { "pattern": "invoices.example.com", "custom_domain": true },
+  // ],
+
+  // Built files (/assets/*, favicon.svg) are served without running the Worker.
+  "assets": {
+    "binding": "ASSETS",
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "invoiceflare",
+      // No database_id: `wrangler deploy` (and the Deploy to Cloudflare button)
+      // creates the database on first deploy and fills it in.
+      "migrations_dir": "migrations",
+    },
+  ],
+
+  "r2_buckets": [
+    {
+      // PDFs are drawn on demand; R2 holds the logo and expense receipts.
+      "binding": "FILES",
+      // Created on first deploy if it does not exist.
+      "bucket_name": "invoiceflare",
+    },
+  ],
+
+  // Cloudflare Email Service, the default email provider. Unrestricted: the
+  // From address must be on a domain onboarded under Email Service → Email
+  // Sending (Cloudflare adds its SPF, DKIM and DMARC records). Sending to any
+  // recipient needs Workers Paid. In local development, sends are simulated.
+  "send_email": [{ "name": "EMAIL" }],
+
+  // Daily, 01:07 UTC (06:07 in Malé): recurring invoices, quotes and expenses,
+  // overdue statuses, quote expiry and reminders (src/server/cron.ts).
+  "triggers": { "crons": ["7 1 * * *"] },
+
+  "observability": { "enabled": true },
+
+  // Settings (CONSOLE_HOST, ACCESS_TEAM, ACCESS_AUD, and the optional
+  // PUBLIC_HOST, OWNER_EMAIL and RESEND_API_KEY) are deliberately not in this
+  // file: set them on the Worker in the dashboard, under Settings → Variables
+  // and Secrets. keep_vars stops every deploy from wiping them, which a `vars`
+  // block here would do. Until they are set, the Worker answers with a page
+  // that lists what is missing (src/server/settings.ts).
+  "keep_vars": true,
+}

@@ -1,0 +1,19 @@
+import { createFileRoute } from "@tanstack/react-router"
+import { z } from "zod"
+import { DocumentEditor } from "@/components/document-editor"
+import { customerOptionsFn } from "@/functions"
+
+export const Route = createFileRoute("/quotes/new")({
+  validateSearch: z.object({ customer: z.string().max(64).optional().catch(undefined) }),
+  loader: () => customerOptionsFn(),
+  head: () => ({ meta: [{ title: "New quote · invoiceflare" }] }),
+  component: function NewQuote() {
+    return (
+      <DocumentEditor
+        kind="quote"
+        customers={Route.useLoaderData()}
+        initialCustomerId={Route.useSearch().customer}
+      />
+    )
+  },
+})
