@@ -6,7 +6,9 @@ import { Page, PageHeader } from "@/components/page-header"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { StatCard, StatGrid } from "@/components/stat"
+import { TabStrip } from "@/components/tab-strip"
+import { Tabs, TabsTrigger } from "@/components/ui/tabs"
 import { reportFn } from "@/functions"
 import { useAppInfo } from "@/hooks/use-app-info"
 import { addMonths, endOfMonth, formatDay, formatMonth, startOfMonth } from "@/lib/dates"
@@ -86,13 +88,13 @@ function ReportsPage() {
         description="All figures in MVR. Sales exclude GST and are net of credit notes."
       />
       <Tabs value={search.report} onValueChange={(v: string) => go({ report: v as ReportName })}>
-        <TabsList className="h-auto w-full flex-wrap justify-start sm:w-auto">
+        <TabStrip>
           {(Object.keys(REPORTS) as Array<ReportName>).map((r) => (
             <TabsTrigger key={r} value={r}>
               {REPORTS[r]}
             </TabsTrigger>
           ))}
-        </TabsList>
+        </TabStrip>
       </Tabs>
       {search.report !== "aging" && (
         <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center">
@@ -220,8 +222,8 @@ function ReportBody({ result, from, to }: { result: Result; from: string; to: st
     case "pl": {
       const d = result.data
       return (
-        <div className="flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-3">
+        <div className="flex flex-col gap-3 sm:gap-4">
+          <StatGrid>
             <Figure label="Sales (excl. GST)" value={d.sales} />
             <Figure label="Expenses (excl. claimable GST)" value={d.expenses} />
             <Figure
@@ -229,7 +231,7 @@ function ReportBody({ result, from, to }: { result: Result; from: string; to: st
               value={d.profit}
               tone={d.profit >= 0 ? "good" : "bad"}
             />
-          </div>
+          </StatGrid>
           <Card>
             <CardHeader>
               <CardTitle>By month</CardTitle>
@@ -374,12 +376,12 @@ function ReportBody({ result, from, to }: { result: Result; from: string; to: st
     case "cash": {
       const d = result.data
       return (
-        <div className="flex flex-col gap-4">
-          <div className="grid gap-4 sm:grid-cols-3">
+        <div className="flex flex-col gap-3 sm:gap-4">
+          <StatGrid>
             <Figure label="Money in (payments)" value={d.in} />
             <Figure label="Money out (expenses)" value={d.out} />
             <Figure label="Net" value={d.in - d.out} tone={d.in >= d.out ? "good" : "bad"} />
-          </div>
+          </StatGrid>
           <Card>
             <CardHeader>
               <CardTitle>By month</CardTitle>
@@ -401,16 +403,5 @@ function ReportBody({ result, from, to }: { result: Result; from: string; to: st
 }
 
 function Figure({ label, value, tone }: { label: string; value: number; tone?: "good" | "bad" }) {
-  return (
-    <Card size="sm">
-      <CardHeader>
-        <CardDescription>{label}</CardDescription>
-        <CardTitle
-          className={`text-xl! font-semibold ${tone === "good" ? "text-emerald-700 dark:text-emerald-400" : tone === "bad" ? "text-red-700 dark:text-red-400" : ""}`}
-        >
-          <Money value={value} />
-        </CardTitle>
-      </CardHeader>
-    </Card>
-  )
+  return <StatCard label={label} value={<Money value={value} />} tone={tone} />
 }

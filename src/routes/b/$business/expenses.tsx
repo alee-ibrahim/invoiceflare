@@ -16,9 +16,9 @@ import type { ColumnLayout } from "@/components/data-table"
 import { ConfirmDialog, useAction } from "@/components/dialogs"
 import { ExpenseDialog } from "@/components/expense-dialog"
 import { Money } from "@/components/money"
+import { StatCard, StatGrid } from "@/components/stat"
 import { Page, PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -203,24 +203,13 @@ function ExpensesPage() {
           )
         }
       />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>{filtered ? "Total, filtered" : "Total, all time"}</CardDescription>
-            <CardTitle className="text-xl! font-semibold">
-              <Money value={page.sumMvr} />
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>GST paid on these</CardDescription>
-            <CardTitle className="text-xl! font-semibold">
-              <Money value={page.gstMvr} />
-            </CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
+      <StatGrid cols={2}>
+        <StatCard
+          label={filtered ? "Total, filtered" : "Total, all time"}
+          value={<Money value={page.sumMvr} />}
+        />
+        <StatCard label="GST paid on these" value={<Money value={page.gstMvr} />} />
+      </StatGrid>
       <form
         className="grid gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap"
         onSubmit={(e) => {

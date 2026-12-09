@@ -1,0 +1,130 @@
+import { expect, test, type Page } from "@playwright/test"
+
+/**
+ * Every page on a narrow phone: nothing scrolls sideways, and no two controls
+ * (tabs, buttons, inputs, selects, links) sit on top of each other. Runs
+ * against the seed's "palm" business.
+ */
+
+const B = "/b/palm"
+const WIDTHS = [360, 412]
+const REPORTS = ["pl", "aging", "customers", "items", "categories", "cash"]
+
+async function firstLink(page: Page, list: string, pattern: RegExp) {
+  await page.goto(B + list)
+  const hrefs = await page
+    .locator("main a[href]")
+    .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))
+  return hrefs.find((h) => pattern.test(h))
+}
+
+/** Horizontal overflow, and pairs of visible controls that overlap. */
+function inspect() {
+  const doc = document.documentElement
+  const visibleBox = (el: Element) => {
+    const s = getComputedStyle(el)
+    if (s.visibility === "hidden" || s.display === "none" || Number(s.opacity) === 0) return null
+    const r = el.getBoundingClientRect()
+    if (r.width < 1 || r.height < 1) return null
+    const box = { l: r.left, t: r.top, r: r.right, b: r.bottom }
+    // Clip by every scrolling or clipping ancestor, so a tab scrolled out of
+    // its strip does not count.
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const ps = getComputedStyle(p)
+      if (ps.display === "none") return null
+      const pr = p.getBoundingClientRect()
+      if (ps.overflowX !== "visible") {
+        box.l = Math.max(box.l, pr.left)
+        box.r = Math.min(box.r, pr.right)
+      }
+      if (ps.overflowY !== "visible") {
+        box.t = Math.max(box.t, pr.top)
+        box.b = Math.min(box.b, pr.bottom)
+      }
+    }
+    return box.r - box.l < 1 || box.b - box.t < 1 ? null : box
+  }
+  const selector = [
+    "button",
+    "a[href]",
+    "input:not([type=hidden])",
+    "select",
+    "textarea",
+    "[role=tab]",
+    "[data-slot=select-trigger]",
+    "[data-slot=tabs-list]",
+  ].join(",")
+  const controls = [...document.querySelectorAll(selector)].flatMap((el) => {
+    const box = visibleBox(el)
+    return box ? [{ el, box }] : []
+  })
+  const name = (el: Element) =>
+    (el.getAttribute("aria-label") ?? el.textContent).trim().replace(/\s+/g, " ").slice(0, 40)
+  const overlaps: Array<string> = []
+  controls.forEach((a, i) => {
+    for (const b of controls.slice(i + 1)) {
+      if (a.el.contains(b.el) || b.el.contains(a.el)) continue
+      const w = Math.min(a.box.r, b.box.r) - Math.max(a.box.l, b.box.l)
+      const h = Math.min(a.box.b, b.box.b) - Math.max(a.box.t, b.box.t)
+      if (w > 2 && h > 2) overlaps.push(`"${name(a.el)}" overlaps "${name(b.el)}"`)
+    }
+  })
+  return { overflow: doc.scrollWidth - doc.clientWidth, overlaps }
+}
+
+for (const width of WIDTHS) {
+  test.describe(`${width} px`, () => {
+    test.use({ viewport: { width, height: 800 } })
+
+    test("no sideways scroll, no overlapping controls", async ({ page }) => {
+      const pages = [
+        B,
+        `${B}/invoices`,
+        `${B}/invoices/new`,
+        `${B}/quotes`,
+        `${B}/quotes/new`,
+        `${B}/credit-notes`,
+        `${B}/customers`,
+        `${B}/customers/new`,
+        `${B}/expenses`,
+        `${B}/payments`,
+        `${B}/recurring`,
+        `${B}/recurring/new`,
+        `${B}/mira`,
+        "/b/reef/mira",
+        `${B}/settings`,
+        `${B}/users`,
+        `${B}/audit`,
+        `${B}/import`,
+        "/businesses",
+        ...REPORTS.map((r) => `${B}/reports?report=${r}`),
+      ]
+      for (const [list, pattern] of [
+        ["/invoices", /^\/b\/palm\/invoices\/\w{16}$/],
+        ["/quotes", /^\/b\/palm\/quotes\/\w{16}$/],
+        ["/credit-notes", /^\/b\/palm\/credit-notes\/\w{16}$/],
+        ["/customers", /^\/b\/palm\/customers\/\w{16}$/],
+      ] as const) {
+        const href = await firstLink(page, list, pattern)
+        if (href) pages.push(href)
+      }
+
+      const problems: Array<string> = []
+      for (const path of pages) {
+        await page.goto(path, { waitUntil: "networkidle" })
+        const tabs = page.getByRole("tab")
+        const count = await tabs.count()
+        // Each tab of a page, so a wrapped or overflowing tab list shows up.
+        for (let t = 0; t < Math.max(1, count); t++) {
+          if (count) await tabs.nth(t).click()
+          const { overflow, overlaps } = await page.evaluate(inspect)
+          const where = count ? `${path} (tab ${t + 1})` : path
+          if (overflow > 0) problems.push(`${where}: scrolls sideways by ${overflow} px`)
+          for (const o of overlaps) problems.push(`${where}: ${o}`)
+          if (path.includes("/reports")) break
+        }
+      }
+      expect(problems).toEqual([])
+    })
+  })
+}

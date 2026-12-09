@@ -24,3 +24,25 @@ jobs:
       - run: vp check
       - run: vp test
       - run: vp build
+
+  layout:
+    name: Phone layout (Playwright)
+    # Same reason as above: GitHub-hosted runners for this personal repository.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - run: pnpm install --frozen-lockfile
+      - name: Local database with the fictional seed
+        run: |
+          cp .dev.vars.sample .dev.vars
+          pnpm db:migrate:local
+          pnpm db:seed:local
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:layout
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results
+          retention-days: 7

@@ -15,6 +15,7 @@ import * as React from "react"
 import { ConfirmDialog, useAction } from "@/components/dialogs"
 import { DocumentTable } from "@/components/document-table"
 import { Money } from "@/components/money"
+import { StatCard, StatGrid } from "@/components/stat"
 import { Page, PageHeader } from "@/components/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -42,7 +43,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TabStrip } from "@/components/tab-strip"
+import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import {
   archiveCustomerFn,
@@ -166,44 +168,24 @@ function CustomerPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>Balance owed</CardDescription>
-            <CardTitle className="text-xl! font-semibold">
-              <Money value={customer.balanceMvr} />
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card size="sm" className={customer.overdueMvr > 0 ? "ring-red-500/30" : undefined}>
-          <CardHeader>
-            <CardDescription>Overdue</CardDescription>
-            <CardTitle
-              className={
-                customer.overdueMvr > 0
-                  ? "text-xl! font-semibold text-red-700 dark:text-red-400"
-                  : "text-xl! font-semibold"
-              }
-            >
-              <Money value={customer.overdueMvr} />
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>Invoices issued</CardDescription>
-            <CardTitle className="text-xl! font-semibold">{customer.invoiceCount}</CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
+      <StatGrid>
+        <StatCard label="Balance owed" value={<Money value={customer.balanceMvr} />} />
+        <StatCard
+          label="Overdue"
+          value={<Money value={customer.overdueMvr} />}
+          tone={customer.overdueMvr > 0 ? "bad" : "default"}
+          ring={customer.overdueMvr > 0 ? "danger" : undefined}
+        />
+        <StatCard label="Invoices issued" value={customer.invoiceCount} />
+      </StatGrid>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Tabs defaultValue="invoices" className="min-w-0">
-          <TabsList>
+          <TabStrip>
             <TabsTrigger value="invoices">Invoices</TabsTrigger>
             <TabsTrigger value="quotes">Quotes</TabsTrigger>
             {canReports && <TabsTrigger value="statement">Statement</TabsTrigger>}
-          </TabsList>
+          </TabStrip>
           <TabsContent value="invoices" className="mt-4">
             <DocumentTable kind="invoice" rows={invoices} />
           </TabsContent>

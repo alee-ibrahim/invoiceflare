@@ -13,6 +13,7 @@ import {
 import { DocumentTable } from "@/components/document-table"
 import { Money } from "@/components/money"
 import { Page, PageHeader } from "@/components/page-header"
+import { StatCard, StatGrid } from "@/components/stat"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -59,30 +60,30 @@ function Stat({
   to?: string
 }) {
   return (
-    <Card size="sm" className={tone === "danger" ? "ring-red-500/30" : undefined}>
-      <CardHeader>
-        <CardDescription>{label}</CardDescription>
-        <CardAction>
-          <Icon
-            className={
-              tone === "danger"
-                ? "size-4 text-red-600 dark:text-red-400"
-                : "size-4 text-muted-foreground"
-            }
-          />
-        </CardAction>
-        <CardTitle className="text-xl! font-semibold sm:text-2xl!">
-          {to ? (
-            <Link from="/b/$business" to={to} className="underline-offset-4 hover:underline">
-              {value}
-            </Link>
-          ) : (
-            value
-          )}
-        </CardTitle>
-      </CardHeader>
-      {hint && <CardContent className="text-xs text-muted-foreground">{hint}</CardContent>}
-    </Card>
+    <StatCard
+      label={label}
+      ring={tone === "danger" ? "danger" : undefined}
+      large
+      action={
+        <Icon
+          className={
+            tone === "danger"
+              ? "size-4 text-red-600 dark:text-red-400"
+              : "size-4 text-muted-foreground"
+          }
+        />
+      }
+      value={
+        to ? (
+          <Link from="/b/$business" to={to} className="underline-offset-4 hover:underline">
+            {value}
+          </Link>
+        ) : (
+          value
+        )
+      }
+      hint={hint}
+    />
   )
 }
 
@@ -95,7 +96,7 @@ function MonthChart({
   return (
     <figure className="flex flex-col gap-3">
       <div
-        className="grid h-48 grid-cols-12 items-end gap-1.5 sm:gap-3"
+        className="grid h-36 grid-cols-12 items-end gap-1.5 sm:h-48 sm:gap-3"
         role="img"
         aria-label="Sales and expenses for the last twelve months"
       >
@@ -183,7 +184,7 @@ function DashboardPage() {
 
       {figures && (
         <>
-          <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 xl:grid-cols-4">
+          <StatGrid cols={4}>
             <Stat
               label="Owed to you"
               value={<Money value={figures.owed} />}
@@ -211,9 +212,9 @@ function DashboardPage() {
               icon={LandmarkIcon}
               to="/b/$business/mira"
             />
-          </div>
+          </StatGrid>
 
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-3 sm:gap-4 lg:grid-cols-3">
             <Card className="lg:col-span-2">
               <CardHeader>
                 <CardTitle>Sales and expenses</CardTitle>

@@ -320,7 +320,7 @@ export function DocumentView({
         }
       />
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <DocumentPreview doc={doc} />
 
         <div className="flex min-w-0 flex-col gap-4">
@@ -638,7 +638,7 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
   const label = KIND_LABELS[doc.kind]
   return (
     <Card className="min-w-0">
-      <CardContent className="@container flex flex-col gap-6 sm:p-2">
+      <CardContent className="@container flex flex-col gap-4 sm:gap-6 sm:p-2">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
             {info.business.hasLogo && (
