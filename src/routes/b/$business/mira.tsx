@@ -8,6 +8,7 @@ import {
 import * as React from "react"
 import { z } from "zod"
 import { Money } from "@/components/money"
+import { StatCard, StatGrid } from "@/components/stat"
 import { Page, PageHeader } from "@/components/page-header"
 import { ToneBadge } from "@/components/status-badge"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -21,7 +22,8 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TabStrip } from "@/components/tab-strip"
+import { Tabs, TabsContent, TabsTrigger } from "@/components/ui/tabs"
 import { gstReturnFn, incomeTaxFn } from "@/functions"
 import { useAppInfo } from "@/hooks/use-app-info"
 import { daysBetween, formatDay } from "@/lib/dates"
@@ -161,58 +163,36 @@ function MiraPage() {
         </Alert>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>Output tax</CardDescription>
-            <CardTitle className="text-xl! font-semibold">
-              <Money value={f.outputTax} />
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card size="sm">
-          <CardHeader>
-            <CardDescription>Input tax claimable</CardDescription>
-            <CardTitle className="text-xl! font-semibold">
-              <Money value={f.inputTaxClaimable} />
-            </CardTitle>
-          </CardHeader>
-        </Card>
-        <Card
-          size="sm"
-          className={f.netPayable > 0 && closed && daysLeft < 7 ? "ring-amber-500/40" : undefined}
-        >
-          <CardHeader>
-            <CardDescription>
-              {f.netPayable >= 0 ? "Net GST payable" : "Excess input tax"}
-            </CardDescription>
-            <CardAction>
-              {closed ? (
-                daysLeft < 0 ? (
-                  <ToneBadge tone="danger">Was due {formatDay(ret.dueDate)}</ToneBadge>
-                ) : (
-                  <ToneBadge tone={daysLeft < 7 ? "warning" : "info"}>
-                    Due {formatDay(ret.dueDate)}
-                  </ToneBadge>
-                )
+      <StatGrid>
+        <StatCard label="Output tax" value={<Money value={f.outputTax} />} />
+        <StatCard label="Input tax claimable" value={<Money value={f.inputTaxClaimable} />} />
+        <StatCard
+          label={f.netPayable >= 0 ? "Net GST payable" : "Excess input tax"}
+          ring={f.netPayable > 0 && closed && daysLeft < 7 ? "warning" : undefined}
+          action={
+            closed ? (
+              daysLeft < 0 ? (
+                <ToneBadge tone="danger">Was due {formatDay(ret.dueDate)}</ToneBadge>
               ) : (
-                <ToneBadge tone="neutral">Period open</ToneBadge>
-              )}
-            </CardAction>
-            <CardTitle className="text-xl! font-semibold">
-              <Money value={Math.abs(f.netPayable)} />
-            </CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
+                <ToneBadge tone={daysLeft < 7 ? "warning" : "info"}>
+                  Due {formatDay(ret.dueDate)}
+                </ToneBadge>
+              )
+            ) : (
+              <ToneBadge tone="neutral">Period open</ToneBadge>
+            )
+          }
+          value={<Money value={Math.abs(f.netPayable)} />}
+        />
+      </StatGrid>
 
       <Tabs defaultValue="return">
-        <TabsList>
+        <TabStrip>
           <TabsTrigger value="return">Return</TabsTrigger>
           <TabsTrigger value="sales">Sales ({ret.sales.length})</TabsTrigger>
           <TabsTrigger value="purchases">Purchases ({ret.purchases.length})</TabsTrigger>
           <TabsTrigger value="income">Income tax</TabsTrigger>
-        </TabsList>
+        </TabStrip>
 
         <TabsContent value="return" className="mt-4">
           <Card>

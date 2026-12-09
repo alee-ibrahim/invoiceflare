@@ -81,6 +81,12 @@ easy to break.
   (`wideAt`, a container query), cards below that.
 - **Touch**: controls are at least 44 px and inputs 16 px on coarse pointers, from a layer in
   `src/styles.css`, not by editing registry components.
+- **Compact on phones**: below 640 px body text is 14 px and cards pad 12 px (a layer in
+  `src/styles.css`); page titles are `text-lg`. Stat tiles go through `StatGrid`/`StatCard`
+  (`src/components/stat.tsx`, two to a row on phones) and tab lists through `TabStrip`
+  (`src/components/tab-strip.tsx`: one row that scrolls inside itself, never wraps).
+- **Layout check**: `pnpm test:layout` (Playwright, CI job "Phone layout") opens every page at
+  360 and 412 px against the seed and fails on sideways scroll or overlapping controls.
 - **Theme**: light, dark or system; the `dark` class on `<html>` is the only switch.
 - App chrome is English and LTR.
 

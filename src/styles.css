@@ -164,10 +164,16 @@
     [data-slot="sidebar-trigger"],
     [data-slot="dropdown-menu-item"],
     [data-slot="tabs-trigger"],
+    [data-slot="toggle"],
+    [data-slot="dropdown-menu-trigger"],
+    [data-slot="popover-trigger"],
+    [data-slot="dialog-trigger"],
+    [data-slot="toggle-group-item"],
     [data-slot="pagination-link"] {
       min-height: 44px;
     }
     [data-slot="button"]:has(> svg:only-child),
+    [data-slot$="-trigger"]:has(> svg:only-child),
     [data-slot="sidebar-trigger"] {
       min-width: 44px;
     }
@@ -183,6 +189,34 @@
     [data-slot="select-trigger"] {
       font-size: 16px;
     }
+  }
+}
+
+/*
+ * Phones are compact. Below 640 px the body text is 14 px, and cards use 12 px
+ * padding and gaps (the registry's sm size). The registry components stay as
+ * shipped; these rules sit in the utilities layer, after the registry's own
+ * utilities, so they win. Inputs keep 16 px and controls 44 px from the touch
+ * layer above.
+ */
+@layer utilities {
+  @media (max-width: 639px) {
+    body {
+      font-size: 0.875rem;
+      line-height: 1.25rem;
+    }
+    :root [data-slot="card"] {
+      --card-spacing: calc(var(--spacing) * 3);
+    }
+  }
+  /*
+   * A horizontal tab list grows with its triggers (44 px on touch) instead of
+   * keeping the registry's fixed 32 px, so nothing below it is overlapped.
+   */
+  :root [data-slot="tabs"][data-orientation="horizontal"] > * [data-slot="tabs-list"],
+  :root [data-slot="tabs"][data-orientation="horizontal"] > [data-slot="tabs-list"] {
+    height: auto;
+    min-height: calc(var(--spacing) * 8);
   }
 }
 

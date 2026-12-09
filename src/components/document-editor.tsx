@@ -298,8 +298,8 @@ export function DocumentEditor({
         }
       />
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="flex min-w-0 flex-col gap-6">
+      <div className="grid gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
           <Card>
             <CardHeader>
               <CardTitle>Customer and dates</CardTitle>
@@ -511,9 +511,9 @@ export function DocumentEditor({
                 )}
               </div>
             </CardHeader>
-            <CardContent className="flex flex-col gap-3">
+            <CardContent className="@container flex flex-col gap-3">
               <div
-                className={`hidden gap-2 px-1 text-xs font-medium text-muted-foreground md:grid ${taxMode === "line" ? "md:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_9rem_8rem_2.5rem]" : "md:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_8rem_2.5rem]"}`}
+                className={`hidden gap-2 px-1 text-xs font-medium text-muted-foreground @2xl:grid ${taxMode === "line" ? "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_9rem_8rem_2.5rem]" : "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_8rem_2.5rem]"}`}
               >
                 <span>Description</span>
                 <span>Unit</span>
@@ -526,10 +526,10 @@ export function DocumentEditor({
               {lines.map((line, i) => (
                 <div
                   key={line.key}
-                  className={`grid grid-cols-2 gap-2 rounded-lg border p-3 md:items-start md:rounded-none md:border-0 md:p-0 ${taxMode === "line" ? "md:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_9rem_8rem_2.5rem]" : "md:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_8rem_2.5rem]"}`}
+                  className={`grid grid-cols-2 gap-2 rounded-lg border p-3 @2xl:items-start @2xl:rounded-none @2xl:border-0 @2xl:p-0 ${taxMode === "line" ? "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_9rem_8rem_2.5rem]" : "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_8rem_2.5rem]"}`}
                 >
                   <Textarea
-                    className="col-span-2 min-h-9 md:col-span-1"
+                    className="col-span-2 min-h-9 @2xl:col-span-1"
                     rows={1}
                     placeholder="Description"
                     aria-label={`Line ${i + 1} description`}
@@ -569,8 +569,8 @@ export function DocumentEditor({
                       defaultRate={b.defaultTaxRate}
                     />
                   )}
-                  <div className="flex items-center justify-end gap-1 md:contents">
-                    <div className="flex h-8 items-center justify-end text-sm font-medium md:h-9">
+                  <div className="flex items-center justify-end gap-1 @2xl:contents">
+                    <div className="flex h-8 items-center justify-end text-sm font-medium @2xl:h-9">
                       <Money value={totals.lines[i]?.amount ?? 0} hideCurrency />
                     </div>
                     <div className="flex justify-end">

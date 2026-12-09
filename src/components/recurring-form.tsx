@@ -437,14 +437,14 @@ export function RecurringForm({
                 </Field>
               )}
             </FieldGroup>
-            <div className="mt-4 flex flex-col gap-3">
+            <div className="@container mt-4 flex flex-col gap-3">
               {lines.map((l, i) => (
                 <div
                   key={l.key}
-                  className="grid grid-cols-2 gap-2 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_5rem_6rem_7rem_9rem_2.5rem] sm:border-0 sm:p-0"
+                  className="grid grid-cols-2 gap-2 rounded-lg border p-3 @2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_7rem_9rem_2.5rem] @2xl:border-0 @2xl:p-0"
                 >
                   <Input
-                    className="col-span-2 sm:col-span-1"
+                    className="col-span-2 @2xl:col-span-1"
                     placeholder="Description"
                     aria-label={`Line ${i + 1} description`}
                     value={l.description}
