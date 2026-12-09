@@ -191,6 +191,15 @@ function drawLetterhead(
   c.y = Math.min(leftY, rightY) - 10
 }
 
+/** The address lines worth printing under `name`: blank lines and lines that only repeat the name are left out. */
+export function addressLines(name: string, address: string): Array<string> {
+  const same = (a: string) => a.trim().replace(/\s+/g, " ").toLowerCase()
+  return address
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && same(l) !== same(name))
+}
+
 function drawParty(c: Canvas, heading: string, name: string, address: string, tin: string) {
   c.need(70)
   c.rule()
@@ -199,7 +208,7 @@ function drawParty(c: Canvas, heading: string, name: string, address: string, ti
   c.y -= 14
   c.text(name, MARGIN, { size: 10.5, bold: true })
   c.y -= 12.5
-  for (const line of address.split("\n").filter(Boolean)) {
+  for (const line of addressLines(name, address)) {
     for (const piece of wrap(line, c.fonts.regular, 8.5, 300)) {
       c.text(piece, MARGIN, { size: 8.5, color: MUTED })
       c.y -= 11.5
@@ -247,15 +256,243 @@ function stamp(c: Canvas, word: string) {
   }
 }
 
-interface Column {
+export interface Column {
   label: string
   x: number
   width: number
   align: "left" | "right"
 }
 
+/** Horizontal padding inside every table cell, and so inside the totals block too. */
+export const CELL_PAD = 4
+/** Helvetica's cap height, as a share of the font size: used to centre text in a row. */
+const CAP = 0.718
+const HEADER_HEIGHT = 20
+const LINE_PAD = 6.5
+const LINE_LEADING = 11
+
+/** The baseline that centres one line of capitals of `size` in a row. */
+function baselineIn(top: number, height: number, size: number) {
+  return top - height / 2 - (size * CAP) / 2
+}
+
+/** Lays columns out left to right from the margin. */
+function placeColumns(columns: Array<Column>): Array<Column> {
+  let x = MARGIN
+  for (const col of columns) {
+    col.x = x
+    x += col.width
+  }
+  return columns
+}
+
+/** The text anchor of a cell: its left or right edge, inside the padding. */
+function cellX(col: Column) {
+  return col.align === "right" ? col.x + col.width - CELL_PAD : col.x + CELL_PAD
+}
+
+/** The line-item table of a quote, invoice or credit note. The last column is the amount. */
+export function documentColumns(currency: string): Array<Column> {
+  const content = RIGHT - MARGIN
+  return placeColumns([
+    { label: "#", x: 0, width: 18, align: "left" },
+    { label: "DESCRIPTION", x: 0, width: content - 18 - 46 - 60 - 74 - 40 - 82, align: "left" },
+    { label: "UNIT", x: 0, width: 46, align: "left" },
+    { label: "QTY", x: 0, width: 60, align: "right" },
+    { label: `RATE ${currency}`, x: 0, width: 74, align: "right" },
+    { label: "GST", x: 0, width: 40, align: "right" },
+    { label: `AMOUNT ${currency}`, x: 0, width: 82, align: "right" },
+  ])
+}
+
+function drawHeader(c: Canvas, columns: Array<Column>) {
+  c.rect(MARGIN, c.y - HEADER_HEIGHT, RIGHT - MARGIN, HEADER_HEIGHT)
+  const y = baselineIn(c.y, HEADER_HEIGHT, 7.5)
+  for (const col of columns) {
+    c.text(col.label, cellX(col), { size: 7.5, bold: true, color: MUTED, align: col.align, y })
+  }
+  c.y -= HEADER_HEIGHT
+}
+
+/** Height of a table row whose tallest cell has `lines` lines of 8.5 pt text. */
+function rowHeight(lines: number) {
+  return LINE_PAD * 2 + 8.5 * CAP + (Math.max(lines, 1) - 1) * LINE_LEADING
+}
+
+/**
+ * The totals block under a table: it spans from the left edge of column
+ * `from` to the right margin. Values are right-aligned where the last
+ * column's values are; labels are right-aligned one cell padding short of the
+ * last column, so they line up with the column before it.
+ */
+export interface TotalsGrid {
+  left: number
+  labelRight: number
+  valueRight: number
+  right: number
+}
+
+export function totalsGrid(columns: Array<Column>, from: number): TotalsGrid {
+  const last = columns[columns.length - 1]!
+  return {
+    left: columns[from]!.x,
+    labelRight: last.x - CELL_PAD,
+    valueRight: last.x + last.width - CELL_PAD,
+    right: last.x + last.width,
+  }
+}
+
+export interface TotalsRow {
+  label: string
+  value: string
+  /** Shaded and bold: the total and the balance. */
+  strong?: boolean
+  /** The smaller print of the MVR equivalent. */
+  small?: boolean
+  /** Extra space above this row, to start a group. */
+  gapBefore?: number
+}
+
+/** Space between the table's last rule and the first totals row. */
+export const TOTALS_GAP = 8
+const TOTALS_ROW = 18
+const TOTALS_SMALL_ROW = 14
+
+export interface PlacedTotalsRow {
+  row: TotalsRow
+  top: number
+  height: number
+  size: number
+  baseline: number
+  /** The shading of a strong row: exactly the width of the block. */
+  shade: { x: number; y: number; width: number; height: number } | null
+}
+
+/** Where each totals row goes, from `tableBottom` (the y of the table's last rule) down. */
+export function layoutTotals(
+  grid: TotalsGrid,
+  rows: Array<TotalsRow>,
+  tableBottom: number
+): Array<PlacedTotalsRow> {
+  let top = tableBottom - TOTALS_GAP
+  return rows.map((row) => {
+    top -= row.gapBefore ?? 0
+    const height = row.small ? TOTALS_SMALL_ROW : TOTALS_ROW
+    const size = row.strong ? 9.5 : row.small ? 8 : 8.5
+    const placed: PlacedTotalsRow = {
+      row,
+      top,
+      height,
+      size,
+      baseline: baselineIn(top, height, size),
+      shade: row.strong
+        ? { x: grid.left, y: top - height, width: grid.right - grid.left, height }
+        : null,
+    }
+    top -= height
+    return placed
+  })
+}
+
+/** Height the totals take, gap included. */
+export function totalsHeight(rows: Array<TotalsRow>): number {
+  return rows.reduce(
+    (h, r) => h + (r.gapBefore ?? 0) + (r.small ? TOTALS_SMALL_ROW : TOTALS_ROW),
+    TOTALS_GAP
+  )
+}
+
+function drawTotals(c: Canvas, grid: TotalsGrid, rows: Array<TotalsRow>) {
+  const placed = layoutTotals(grid, rows, c.y)
+  for (const p of placed) {
+    if (p.shade) c.rect(p.shade.x, p.shade.y, p.shade.width, p.shade.height)
+    const opts = { size: p.size, bold: p.row.strong, align: "right" as const, y: p.baseline }
+    c.text(p.row.label, grid.labelRight, { ...opts, color: p.row.strong ? INK : MUTED })
+    // A deduction's closing bracket hangs in the padding, so its digits line up with the rest.
+    const hang = /^\(.*\)$/.test(p.row.value)
+    if (hang) {
+      c.text(p.row.value.slice(0, -1), grid.valueRight, opts)
+      c.text(")", grid.valueRight, { ...opts, align: "left" })
+    } else if (p.row.value) {
+      c.text(p.row.value, grid.valueRight, opts)
+    }
+  }
+  const last = placed[placed.length - 1]
+  if (last) c.y = last.top - last.height
+}
+
+/** An amount taken off a total: "(324,000.00)". */
+export function deduction(minor: number): string {
+  return `(${formatAmount(minor)})`
+}
+
 export interface PdfAssets {
   logo: { bytes: Uint8Array; type: string } | null
+}
+
+/** The totals rows of a document: sub total, GST by rate, total, then payments and the MVR equivalent. */
+export function documentTotalsRows(
+  doc: Pick<
+    DocumentDetail,
+    | "kind"
+    | "status"
+    | "currency"
+    | "exchangeRate"
+    | "subtotal"
+    | "total"
+    | "buckets"
+    | "paid"
+    | "credited"
+    | "balance"
+    | "subtotalMvr"
+    | "taxTotalMvr"
+    | "totalMvr"
+  >
+): Array<TotalsRow> {
+  const rows: Array<TotalsRow> = [
+    { label: "Sub Total (excl. GST)", value: formatAmount(doc.subtotal) },
+  ]
+  for (const b of doc.buckets) {
+    rows.push(
+      b.category === "standard"
+        ? {
+            label: `GST ${formatRate(b.taxRate)} on ${formatAmount(b.taxable)}`,
+            value: formatAmount(b.tax),
+          }
+        : {
+            label: `${TAX_CATEGORY_LABELS[b.category]}, no GST, on ${formatAmount(b.taxable)}`,
+            value: formatAmount(0),
+          }
+    )
+  }
+  rows.push({
+    label: `Total (incl. GST) ${doc.currency}`,
+    value: formatAmount(doc.total),
+    strong: true,
+  })
+  if (doc.kind === "invoice" && doc.status !== "draft" && (doc.credited > 0 || doc.paid > 0)) {
+    if (doc.credited > 0) rows.push({ label: "Less credit notes", value: deduction(doc.credited) })
+    if (doc.paid > 0) rows.push({ label: "Less payments received", value: deduction(doc.paid) })
+    rows.push({
+      label: `Balance due ${doc.currency}`,
+      value: formatAmount(doc.balance),
+      strong: true,
+    })
+  }
+  if (doc.currency !== "MVR") {
+    rows.push(
+      {
+        label: `MVR equivalent at ${formatFx(doc.exchangeRate)} MVR per ${doc.currency}`,
+        value: "",
+        small: true,
+        gapBefore: 8,
+      },
+      { label: "Value excl. GST (MVR)", value: formatAmount(doc.subtotalMvr), small: true },
+      { label: "GST (MVR)", value: formatAmount(doc.taxTotalMvr), small: true },
+      { label: "Total incl. GST (MVR)", value: formatAmount(doc.totalMvr), small: true }
+    )
+  }
+  return rows
 }
 
 /** A quote, tax invoice or credit note. */
@@ -278,41 +515,12 @@ export async function documentPdf(
   const logo = await embedLogo(pdf, assets.logo)
 
   const content = RIGHT - MARGIN
-  const columns: Array<Column> = [
-    { label: "#", x: MARGIN, width: 18, align: "left" },
-    {
-      label: "DESCRIPTION",
-      x: MARGIN + 18,
-      width: content - 18 - 46 - 60 - 74 - 40 - 82,
-      align: "left",
-    },
-    { label: "UNIT", x: 0, width: 46, align: "left" },
-    { label: "QTY", x: 0, width: 60, align: "right" },
-    { label: `RATE ${doc.currency}`, x: 0, width: 74, align: "right" },
-    { label: "GST", x: 0, width: 40, align: "right" },
-    { label: `AMOUNT ${doc.currency}`, x: 0, width: 82, align: "right" },
-  ]
-  for (let i = 2; i < columns.length; i++) columns[i]!.x = columns[i - 1]!.x + columns[i - 1]!.width
-
-  const header = (canvas: Canvas) => {
-    canvas.rect(MARGIN, canvas.y - 18, content, 20)
-    for (const col of columns) {
-      const x = col.align === "right" ? col.x + col.width - 4 : col.x + 4
-      canvas.text(col.label, x, {
-        size: 7.5,
-        bold: true,
-        color: MUTED,
-        align: col.align,
-        y: canvas.y - 11.5,
-      })
-    }
-    canvas.y -= 20
-  }
+  const columns = documentColumns(doc.currency)
 
   const c = new Canvas(pdf, fonts, (canvas) => {
     canvas.text(`${title} ${doc.number ?? ""} (continued)`, MARGIN, { size: 9, bold: true })
     canvas.y -= 18
-    header(canvas)
+    drawHeader(canvas, columns)
   })
 
   const facts: Array<[string, string]> = [
@@ -343,19 +551,25 @@ export async function documentPdf(
     doc.customerTin
   )
 
-  c.need(40)
-  header(c)
+  const totals = documentTotalsRows(doc)
+  const totalsSpace = totalsHeight(totals)
+
+  c.need(HEADER_HEIGHT + rowHeight(1))
+  drawHeader(c, columns)
   doc.lines.forEach((line, i) => {
-    const descLines = wrap(line.description, fonts.regular, 8.5, columns[1]!.width - 8)
-    const height = descLines.length * 11 + 10
-    c.need(height + 2)
+    const descLines = wrap(line.description, fonts.regular, 8.5, columns[1]!.width - CELL_PAD * 2)
+    const height = rowHeight(descLines.length)
+    // The last line goes over with the totals rather than leave them alone on a page.
+    c.need(height + (i === doc.lines.length - 1 ? totalsSpace : 0))
     const top = c.y
-    const cell = (col: Column, value: string, bold = false) => {
-      const x = col.align === "right" ? col.x + col.width - 4 : col.x + 4
-      c.text(value, x, { size: 8.5, align: col.align, bold, y: top - 9 })
+    const first = top - LINE_PAD - 8.5 * CAP
+    const cell = (col: Column, value: string) => {
+      c.text(value, cellX(col), { size: 8.5, align: col.align, y: first })
     }
     cell(columns[0]!, String(i + 1))
-    descLines.forEach((d, j) => c.text(d, columns[1]!.x + 4, { size: 8.5, y: top - 9 - j * 11 }))
+    descLines.forEach((d, j) =>
+      c.text(d, cellX(columns[1]!), { size: 8.5, y: first - j * LINE_LEADING })
+    )
     cell(columns[2]!, line.unit)
     cell(columns[3]!, formatQuantity(line.quantity))
     cell(columns[4]!, formatAmount(line.rate))
@@ -374,60 +588,10 @@ export async function documentPdf(
     c.rule(c.y)
   })
 
-  // Totals, right-aligned under the amount column.
-  const labelX = RIGHT - 82 - 8
-  const rows: Array<[string, string, boolean?]> = [
-    [`Sub Total (excl. GST)`, formatAmount(doc.subtotal)],
-  ]
-  for (const b of doc.buckets) {
-    if (b.category === "standard") {
-      rows.push([`GST ${formatRate(b.taxRate)} on ${formatAmount(b.taxable)}`, formatAmount(b.tax)])
-    } else {
-      rows.push([`${TAX_CATEGORY_LABELS[b.category]} supplies`, formatAmount(b.taxable)])
-    }
-  }
-  rows.push([`Total (incl. GST) ${doc.currency}`, formatAmount(doc.total), true])
-  if (doc.kind === "invoice" && doc.status !== "draft") {
-    if (doc.credited > 0) rows.push(["Less credit notes", `-${formatAmount(doc.credited)}`])
-    if (doc.paid > 0) rows.push(["Less payments received", `-${formatAmount(doc.paid)}`])
-    if (doc.credited > 0 || doc.paid > 0)
-      rows.push([`Balance due ${doc.currency}`, formatAmount(doc.balance), true])
-  }
-  c.need(rows.length * 15 + 10)
-  c.y -= 6
-  for (const [name, value, strong] of rows) {
-    if (strong) {
-      c.rect(labelX - 170, c.y - 5, RIGHT - labelX + 170, 17)
-    }
-    c.text(name, labelX, {
-      size: strong ? 9.5 : 8.5,
-      bold: strong,
-      align: "right",
-      color: strong ? INK : MUTED,
-    })
-    c.text(value, RIGHT - 4, { size: strong ? 9.5 : 8.5, bold: strong, align: "right" })
-    c.y -= 16
-  }
-
-  if (doc.currency !== "MVR") {
-    c.need(52)
-    c.y -= 4
-    c.text(`MVR equivalent at ${formatFx(doc.exchangeRate)} MVR per ${doc.currency}`, labelX, {
-      size: 8,
-      align: "right",
-      color: MUTED,
-    })
-    c.y -= 12
-    for (const [name, value] of [
-      ["Value excl. GST (MVR)", formatAmount(doc.subtotalMvr)],
-      ["GST (MVR)", formatAmount(doc.taxTotalMvr)],
-      ["Total incl. GST (MVR)", formatAmount(doc.totalMvr)],
-    ] as const) {
-      c.text(name, labelX, { size: 8, align: "right", color: MUTED })
-      c.text(value, RIGHT - 4, { size: 8, align: "right" })
-      c.y -= 11.5
-    }
-  }
+  // Totals: a grid under the QTY to AMOUNT columns, values on the amount column's edge.
+  c.need(totalsSpace)
+  drawTotals(c, totalsGrid(columns, 3), totals)
+  c.y -= 8
 
   const block = (heading: string, body: string) => {
     if (!body.trim()) return
@@ -486,36 +650,21 @@ export async function statementPdf(
   }
   const logo = await embedLogo(pdf, assets.logo)
   const content = RIGHT - MARGIN
-  const columns: Array<Column> = [
-    { label: "DATE", x: MARGIN, width: 62, align: "left" },
+  const columns = placeColumns([
+    { label: "DATE", x: 0, width: 62, align: "left" },
     { label: "BILL NO", x: 0, width: 96, align: "left" },
     { label: "DESCRIPTION", x: 0, width: content - 62 - 96 - 84 - 84 - 90, align: "left" },
     { label: "AMOUNT", x: 0, width: 84, align: "right" },
     { label: "SETTLED", x: 0, width: 84, align: "right" },
     { label: "BALANCE", x: 0, width: 90, align: "right" },
-  ]
-  for (let i = 1; i < columns.length; i++) columns[i]!.x = columns[i - 1]!.x + columns[i - 1]!.width
-  const header = (canvas: Canvas) => {
-    canvas.rect(MARGIN, canvas.y - 18, content, 20)
-    for (const col of columns) {
-      const x = col.align === "right" ? col.x + col.width - 4 : col.x + 4
-      canvas.text(col.label, x, {
-        size: 7.5,
-        bold: true,
-        color: MUTED,
-        align: col.align,
-        y: canvas.y - 11.5,
-      })
-    }
-    canvas.y -= 20
-  }
+  ])
   const c = new Canvas(pdf, fonts, (canvas) => {
     canvas.text(`Statement of account: ${statement.customer.name} (continued)`, MARGIN, {
       size: 9,
       bold: true,
     })
     canvas.y -= 18
-    header(canvas)
+    drawHeader(canvas, columns)
   })
   drawLetterhead(c, business, logo, "STATEMENT", [
     ["From", formatDayNumeric(statement.from)],
@@ -530,16 +679,27 @@ export async function statementPdf(
     statement.customer.tin
   )
 
-  header(c)
-  const row = (values: Array<string>, bold = false) => {
-    const desc = wrap(values[2] ?? "", fonts.regular, 8.5, columns[2]!.width - 8)
-    const height = desc.length * 11 + 10
-    c.need(height + 2)
+  const totals: Array<TotalsRow> = [
+    { label: "Balance due (MVR)", value: formatAmount(statement.closing), strong: true },
+  ]
+  const totalsSpace = totalsHeight(totals)
+
+  c.need(HEADER_HEIGHT + rowHeight(1))
+  drawHeader(c, columns)
+  const row = (values: Array<string>, bold = false, keepWith = 0) => {
+    const font = bold ? fonts.bold : fonts.regular
+    const desc = wrap(values[2] ?? "", font, 8.5, columns[2]!.width - CELL_PAD * 2)
+    const height = rowHeight(desc.length)
+    c.need(height + keepWith)
     const top = c.y
+    const first = top - LINE_PAD - 8.5 * CAP
     columns.forEach((col, i) => {
-      const x = col.align === "right" ? col.x + col.width - 4 : col.x + 4
-      if (i === 2) desc.forEach((d, j) => c.text(d, x, { size: 8.5, y: top - 9 - j * 11, bold }))
-      else c.text(values[i] ?? "", x, { size: 8.5, align: col.align, bold, y: top - 9 })
+      const x = cellX(col)
+      if (i === 2) {
+        desc.forEach((d, j) => c.text(d, x, { size: 8.5, y: first - j * LINE_LEADING, bold }))
+      } else {
+        c.text(values[i] ?? "", x, { size: 8.5, align: col.align, bold, y: first })
+      }
     })
     c.y = top - height
     c.rule(c.y)
@@ -571,15 +731,14 @@ export async function statementPdf(
       formatAmount(statement.totalSettled),
       "",
     ],
-    true
+    true,
+    totalsSpace
   )
 
-  c.need(30)
-  c.y -= 10
-  c.rect(RIGHT - 250, c.y - 6, 250, 20)
-  c.text("Balance due (MVR)", RIGHT - 100, { size: 10, bold: true, align: "right" })
-  c.text(formatAmount(statement.closing), RIGHT - 4, { size: 10, bold: true, align: "right" })
-  c.y -= 26
+  // The balance due, in the same grid as an invoice's totals: under AMOUNT to BALANCE.
+  c.need(totalsSpace)
+  drawTotals(c, totalsGrid(columns, 3), totals)
+  c.y -= 6
 
   const banks = business.bankAccounts
     .map((b) => `${b.bank}: ${b.accountName}, ${b.accountNumber} (${b.currency})`)
