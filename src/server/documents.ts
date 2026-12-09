@@ -13,6 +13,7 @@ import type { DocumentKind, DocumentStatus } from "@/lib/status"
 import { KIND_LABELS, invoiceStatus } from "@/lib/status"
 import type { TaxBucket, TaxCategory, TaxMode } from "@/lib/totals"
 import { computeTotals, mvrTotals } from "@/lib/totals"
+import { attachmentsCleanup, deleteObjects } from "./attachments"
 import { auditStatement } from "./audit"
 import { takeNumber } from "./business"
 import { likePattern, newId, newToken, now, pageOf } from "./db"
@@ -61,6 +62,7 @@ export interface PaymentRecord {
   notes: string
   createdBy: string
   createdAt: number
+  attachmentCount: number
 }
 
 export interface EmailRecord {
@@ -252,7 +254,13 @@ export async function getDocument(s: Scope, id: string): Promise<DocumentDetail>
   )
   const [lines, payments, credits, emails, linked] = await db.batch([
     db.prepare("SELECT * FROM document_lines WHERE document_id = ? ORDER BY position").bind(id),
-    db.prepare("SELECT * FROM payments WHERE invoice_id = ? ORDER BY date, created_at").bind(id),
+    db
+      .prepare(
+        `SELECT p.*, (SELECT COUNT(*) FROM attachments a WHERE a.business_id = p.business_id
+           AND a.entity_type = 'payment' AND a.entity_id = p.id) AS attachment_count
+         FROM payments p WHERE p.invoice_id = ? ORDER BY p.date, p.created_at`
+      )
+      .bind(id),
     db
       .prepare(
         "SELECT id, number, total, status FROM documents WHERE credited_invoice_id = ? ORDER BY created_at"
@@ -310,6 +318,7 @@ export async function getDocument(s: Scope, id: string): Promise<DocumentDetail>
         notes: string
         created_by: string
         created_at: number
+        attachment_count: number
       }>
     ).map((p) => ({
       id: p.id,
@@ -320,6 +329,7 @@ export async function getDocument(s: Scope, id: string): Promise<DocumentDetail>
       bank: p.bank,
       reference: p.reference,
       notes: p.notes,
+      attachmentCount: p.attachment_count,
       createdBy: p.created_by,
       createdAt: p.created_at,
     })),
@@ -830,13 +840,20 @@ export async function voidDocument(s: Scope, id: string, by: string, today: stri
 }
 
 /** Drafts can be deleted, and quotes that were never converted. Issued invoices are voided instead. */
-export async function deleteDocument(s: Scope, id: string, by: string): Promise<void> {
+export async function deleteDocument(
+  s: Scope,
+  id: string,
+  by: string,
+  bucket?: R2Bucket
+): Promise<void> {
   const db = s.db
   const row = await getDocumentRow(s, id)
   const deletable = row.status === "draft" || (row.kind === "quote" && !row.converted_invoice_id)
   if (!deletable)
     throw invalid("Only drafts and unconverted quotes can be deleted. Void it instead.")
+  const files = await attachmentsCleanup(s, "document", id)
   await db.batch([
+    files.statement,
     db
       .prepare("UPDATE documents SET converted_invoice_id = NULL WHERE converted_invoice_id = ?")
       .bind(id),
@@ -851,6 +868,7 @@ export async function deleteDocument(s: Scope, id: string, by: string): Promise<
       summary: `Deleted ${row.number ?? "a draft"} (${row.customer_name})`,
     }),
   ])
+  if (bucket) await deleteObjects(bucket, files.keys)
 }
 
 /** The document's public link token, made on first use. */

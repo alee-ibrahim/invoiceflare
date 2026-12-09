@@ -3,6 +3,7 @@ import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-tab
 import { BanknoteIcon, SearchIcon } from "lucide-react"
 import * as React from "react"
 import { z } from "zod"
+import { PaymentAttachmentsButton, PaymentAttachmentsDialog } from "@/components/attachments"
 import { DataPagination } from "@/components/data-pagination"
 import { DataTable } from "@/components/data-table"
 import type { ColumnLayout } from "@/components/data-table"
@@ -12,6 +13,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { listPaymentsFn } from "@/functions"
 import { formatDay } from "@/lib/dates"
+import { formatAmount } from "@/lib/money"
 import { methodLabel } from "@/lib/schemas"
 import type { PaymentSummary } from "@/server/payments"
 
@@ -25,6 +27,22 @@ export const Route = createFileRoute("/b/$business/payments")({
   head: () => ({ meta: [{ title: "Payments · invoiceflare" }] }),
   component: PaymentsPage,
 })
+
+/** Opens a payment's attachments from its row. */
+const FilesContext = React.createContext<(p: PaymentSummary) => void>(() => {})
+
+function FilesCell({ payment }: { payment: PaymentSummary }) {
+  const open = React.useContext(FilesContext)
+  return (
+    <div className="flex justify-end">
+      <PaymentAttachmentsButton
+        count={payment.attachmentCount}
+        label={`${payment.customerName} ${payment.currency} ${formatAmount(payment.amount)}`}
+        onClick={() => open(payment)}
+      />
+    </div>
+  )
+}
 
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, PaymentSummary>()
@@ -71,6 +89,11 @@ const columns = helper.columns([
       <Money value={i.getValue()} currency={i.row.original.currency} className="font-medium" />
     ),
   }),
+  helper.display({
+    id: "files",
+    header: () => <span className="sr-only">Attachments</span>,
+    cell: (i) => <FilesCell payment={i.row.original} />,
+  }),
 ])
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
   date: { className: "w-32" },
@@ -79,6 +102,7 @@ const LAYOUT: Partial<Record<string, ColumnLayout>> = {
   method: { className: "w-44" },
   reference: { className: "w-40" },
   amount: { className: "w-40 text-right" },
+  files: { className: "w-20", card: "actions" },
 }
 
 function PaymentsPage() {
@@ -86,56 +110,70 @@ function PaymentsPage() {
   const search = Route.useSearch()
   const navigate = useNavigate()
   const [q, setQ] = React.useState(search.q ?? "")
+  const [files, setFiles] = React.useState<{ id: string; label: string } | null>(null)
+  const openFiles = React.useCallback(
+    (p: PaymentSummary) =>
+      setFiles({
+        id: p.id,
+        label: `${p.customerName} · ${p.invoiceNumber ?? ""} · ${p.currency} ${formatAmount(p.amount)} on ${formatDay(p.date)}${p.reference ? ` · ${p.reference}` : ""}`,
+      }),
+    []
+  )
   const table = useTable({ features, columns, data: data.rows, getRowId: (p) => p.id })
   return (
-    <Page>
-      <PageHeader
-        title="Payments"
-        description="Money received against invoices. Record new ones from the invoice."
-      />
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          void navigate({
-            from: "/b/$business",
-            to: "/b/$business/payments",
-            search: { q: q.trim() || undefined, page: 1 },
-          })
-        }}
-      >
-        <InputGroup className="sm:max-w-sm">
-          <InputGroupAddon>
-            <SearchIcon />
-          </InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            placeholder="Invoice, customer or reference"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            aria-label="Search payments"
-          />
-        </InputGroup>
-      </form>
-      <DataTable
-        table={table}
-        layout={LAYOUT}
-        label="Payments"
-        wideAt="5xl"
-        empty={
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <BanknoteIcon />
-              </EmptyMedia>
-              <EmptyTitle>No payments yet</EmptyTitle>
-              <EmptyDescription>Open an issued invoice and choose Record payment.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        }
-      />
-      <div className="flex justify-end">
-        <DataPagination page={data.page} pageCount={data.pageCount} />
-      </div>
-    </Page>
+    <FilesContext.Provider value={openFiles}>
+      <Page>
+        <PageHeader
+          title="Payments"
+          description="Money received against invoices. Record new ones from the invoice."
+        />
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void navigate({
+              from: "/b/$business",
+              to: "/b/$business/payments",
+              search: { q: q.trim() || undefined, page: 1 },
+            })
+          }}
+        >
+          <InputGroup className="sm:max-w-sm">
+            <InputGroupAddon>
+              <SearchIcon />
+            </InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              placeholder="Invoice, customer or reference"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              aria-label="Search payments"
+            />
+          </InputGroup>
+        </form>
+        <DataTable
+          table={table}
+          layout={LAYOUT}
+          label="Payments"
+          wideAt="5xl"
+          empty={
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <BanknoteIcon />
+                </EmptyMedia>
+                <EmptyTitle>No payments yet</EmptyTitle>
+                <EmptyDescription>
+                  Open an issued invoice and choose Record payment.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          }
+        />
+        <div className="flex justify-end">
+          <DataPagination page={data.page} pageCount={data.pageCount} />
+        </div>
+        <PaymentAttachmentsDialog payment={files} onOpenChange={(o) => !o && setFiles(null)} />
+      </Page>
+    </FilesContext.Provider>
   )
 }

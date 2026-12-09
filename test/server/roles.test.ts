@@ -77,6 +77,7 @@ describe("permission matrix", () => {
       "expenses.write",
       "customers.write",
       "recurring.write",
+      "attachments.write",
     ] as const) {
       expect(can("staff", p)).toBe(true)
     }
@@ -145,6 +146,9 @@ describe("server functions", () => {
     expect(permissionOf("deleteExpenseFn")).toBe("delete")
     expect(permissionOf("deleteCustomerFn")).toBe("delete")
     expect(permissionOf("deleteRecurringFn")).toBe("delete")
+    expect(permissionOf("deleteAttachmentFn")).toBe("delete")
+    expect(permissionOf("updateAttachmentFn")).toBe("attachments.write")
+    expect(permissionOf("listAttachmentsFn")).toBe("app.read")
     expect(permissionOf("voidDocumentFn")).toBe("finance.write")
     expect(permissionOf("recordPaymentFn")).toBe("finance.write")
     expect(permissionOf("dashboardFn")).toBe("reports.read")

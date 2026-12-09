@@ -1,6 +1,6 @@
 /**
- * Console routes that are not pages or server functions: PDFs, receipts, the
- * logo, uploads and exports. The Worker entry has already verified Access and
+ * Console routes that are not pages or server functions: PDFs, attachments
+ * (receipts included), the logo, uploads and exports. The Worker entry has already verified Access and
  * resolved the caller's role; each route checks its own permission.
  */
 import type { Permission } from "@/lib/roles"
@@ -12,7 +12,12 @@ import { getBusiness, setLogo } from "./business"
 import { customerStatement } from "./customers"
 import { getDocument, getDocumentRow } from "./documents"
 import { AppError, errorResponse, invalid, notFound } from "./errors"
-import { attachReceipt, getExpenseRow } from "./expenses"
+import {
+  addAttachment,
+  getAttachmentRow,
+  isAttachmentEntity,
+  MAX_ATTACHMENT_BYTES,
+} from "./attachments"
 import { inputTaxStatement, outputTaxStatement, returnSummary } from "./mira-statements"
 import { statementPdf } from "./pdf"
 import { gstReturn } from "./reports"
@@ -128,27 +133,61 @@ export async function handleConsoleRoute(
       )
     }
 
+    m = new RegExp(`^/_attachment/${ID}$`).exec(path)
+    if (m && get) {
+      need(actor, "app.read")
+      const row = await getAttachmentRow(s, m[1]!)
+      const object = await env.FILES.get(row.r2_key)
+      if (!object) throw notFound("That file")
+      // Sniffed on upload; a PDF opens inline, an image is sandboxed like any upload.
+      return fileResponse(object.body, row.mime, row.filename, download, {
+        sandbox: row.mime !== "application/pdf",
+      })
+    }
+
+    m = new RegExp(`^/_attachments/(document|payment|expense|customer)/${ID}$`).exec(path)
+    if (m && request.method === "POST") {
+      need(actor, "attachments.write")
+      const type = m[1]!
+      if (!isAttachmentEntity(type)) throw notFound("That record")
+      const length = Number(request.headers.get("content-length") ?? 0)
+      if (length > MAX_ATTACHMENT_BYTES + 64 * 1024)
+        throw new AppError(413, "TOO_LARGE", "Attachments are limited to 20 MB.")
+      const form = await request.formData().catch(() => null)
+      const file = form?.get("file")
+      if (!file || typeof file === "string") throw invalid("No file was uploaded.")
+      const flag = (name: string) => form?.get(name) === "1"
+      const note = form?.get("note")
+      const attachment = await addAttachment(
+        s,
+        env.FILES,
+        type,
+        m[2]!,
+        {
+          bytes: await file.arrayBuffer(),
+          filename: file.name,
+          note: typeof note === "string" ? note : "",
+          inShare: flag("inShare"),
+          inEmail: flag("inEmail"),
+        },
+        actor.email
+      )
+      return Response.json({ ok: true, attachment })
+    }
+
+    // Older links to an expense's receipt: its first attachment.
     m = new RegExp(`^/_receipt/${ID}$`).exec(path)
-    if (m) {
-      const id = m[1]!
-      if (get) {
-        need(actor, "app.read")
-        const row = await getExpenseRow(s, id)
-        if (!row.receipt_key) throw notFound("That receipt")
-        const object = await env.FILES.get(row.receipt_key)
-        if (!object) throw notFound("That receipt")
-        return fileResponse(
-          object.body,
-          row.receipt_type ?? "application/octet-stream",
-          row.receipt_name ?? "receipt",
-          download
+    if (m && get) {
+      need(actor, "app.read")
+      const row = await s.db
+        .prepare(
+          `SELECT id FROM attachments WHERE business_id = ? AND entity_type = 'expense' AND entity_id = ?
+           ORDER BY uploaded_at, id LIMIT 1`
         )
-      }
-      if (request.method === "POST") {
-        need(actor, "expenses.write")
-        await attachReceipt(s, env.FILES, id, await readUpload(request), actor.email)
-        return Response.json({ ok: true })
-      }
+        .bind(s.bid, m[1]!)
+        .first<{ id: string }>()
+      if (!row) throw notFound("That receipt")
+      return Response.redirect(new URL(`../_attachment/${row.id}`, url).toString(), 302)
     }
 
     if (path === "/_logo") {

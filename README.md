@@ -27,22 +27,23 @@
 
 ## ✨ Features
 
-|                                |                                                                                                                                                                                                                    |
-| :----------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 🧾 **Tax invoices and quotes** | Line items with unit, quantity and rate; GST per document or per line, at 8%, 17%, zero-rated, exempt or out of scope. One click turns an accepted quote into an invoice.                                          |
-| 📄 **Clean PDFs**              | "TAX INVOICE", "QUOTATION", "CREDIT NOTE" and statements, drawn in the Worker. Supplier and customer TIN, GST breakdown by rate, MVR figures for USD documents, your bank accounts.                                |
-| 💵 **MVR and USD**             | Each document keeps its own exchange rate; balances, statements and returns use the MVR figures.                                                                                                                   |
-| 💳 **Payments and credits**    | Partial payments with method, bank and reference; credit notes against invoices; statuses (sent, partly paid, paid, overdue, void) follow the figures.                                                             |
-| 👥 **Customers**               | TIN, address, several contacts each ticked for invoices, quotes, statements or reminders. Balance, and a classic statement of account (date, bill no, amount, settled, balance).                                   |
-| 🧮 **Expenses**                | Supplier, category, input GST, and a receipt photo straight from the phone camera, kept in R2.                                                                                                                     |
-| 🔁 **Recurring**               | Invoices, quotes and expenses on a schedule (weekly to yearly): drafts, or issued and emailed. Overdue reminders and quote expiry, all from one daily cron.                                                        |
-| 🏛️ **MIRA GST**                | The period's return (MIRA 205 / 206 lines: supplies by type, output tax, input tax, net payable), filing deadline, and MIRA's Input and Output Tax Statements as Excel files in MIRA's layout, income-tax summary. |
-| 📊 **Reports**                 | Dashboard, profit and loss, receivables aging, sales by customer and by item, expenses by category, cash in and out.                                                                                               |
-| ✉️ **Email or link**           | Send with the PDF attached and a public link, through Cloudflare Email Service or Resend. Every send is logged on the document. Or just share the link.                                                            |
-| 📥 **Import**                  | Customers, invoices, quotes and payments from CSV or XLSX, checked row by row before anything is written.                                                                                                          |
-| 🏢 **Many businesses**         | One install, any number of businesses, each with its own members and roles, settings, TIN, numbering, bank accounts, email sender and MIRA returns. Each can have its own hostname.                                |
-| 🔐 **Roles and audit**         | Owner, accountant, staff, per business, enforced by the server on every call. Every change goes in the business's audit log.                                                                                       |
-| 📱 **Any screen**              | Phone to ultrawide, light, dark or system. Tables become cards when there isn't room; 44 px touch targets.                                                                                                         |
+|                                |                                                                                                                                                                                                                                                          |
+| :----------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🧾 **Tax invoices and quotes** | Line items with unit, quantity and rate; GST per document or per line, at 8%, 17%, zero-rated, exempt or out of scope. One click turns an accepted quote into an invoice.                                                                                |
+| 📄 **Clean PDFs**              | "TAX INVOICE", "QUOTATION", "CREDIT NOTE" and statements, drawn in the Worker. Supplier and customer TIN, GST breakdown by rate, MVR figures for USD documents, your bank accounts.                                                                      |
+| 💵 **MVR and USD**             | Each document keeps its own exchange rate; balances, statements and returns use the MVR figures.                                                                                                                                                         |
+| 💳 **Payments and credits**    | Partial payments with method, bank and reference; credit notes against invoices; statuses (sent, partly paid, paid, overdue, void) follow the figures.                                                                                                   |
+| 👥 **Customers**               | TIN, address, several contacts each ticked for invoices, quotes, statements or reminders. Balance, and a classic statement of account (date, bill no, amount, settled, balance).                                                                         |
+| 🧮 **Expenses**                | Supplier, category, input GST, and a receipt photo straight from the phone camera, kept in R2.                                                                                                                                                           |
+| 🔁 **Recurring**               | Invoices, quotes and expenses on a schedule (weekly to yearly): drafts, or issued and emailed. Overdue reminders and quote expiry, all from one daily cron.                                                                                              |
+| 🏛️ **MIRA GST**                | The period's return (MIRA 205 / 206 lines: supplies by type, output tax, input tax, net payable), filing deadline, and MIRA's Input and Output Tax Statements as Excel files in MIRA's layout, income-tax summary.                                       |
+| 📊 **Reports**                 | Dashboard, profit and loss, receivables aging, sales by customer and by item, expenses by category, cash in and out.                                                                                                                                     |
+| ✉️ **Email or link**           | Send with the PDF attached and a public link, through Cloudflare Email Service or Resend. Every send is logged on the document. Or just share the link.                                                                                                  |
+| 📎 **Attachments**             | Cheque photos and transfer slips on payments, signed copies on invoices, quotes and credit notes, receipts on expenses, contracts and POs on customers. Photos (camera too) or PDFs up to 20 MB, kept in R2, members only unless shared with a document. |
+| 📥 **Import**                  | Customers, invoices, quotes and payments from CSV or XLSX, checked row by row before anything is written.                                                                                                                                                |
+| 🏢 **Many businesses**         | One install, any number of businesses, each with its own members and roles, settings, TIN, numbering, bank accounts, email sender and MIRA returns. Each can have its own hostname.                                                                      |
+| 🔐 **Roles and audit**         | Owner, accountant, staff, per business, enforced by the server on every call. Every change goes in the business's audit log.                                                                                                                             |
+| 📱 **Any screen**              | Phone to ultrawide, light, dark or system. Tables become cards when there isn't room; 44 px touch targets.                                                                                                                                               |
 
 <table>
   <tr>
@@ -80,7 +81,7 @@ flowchart LR
     end
 
     UI --> D1[(D1<br/>documents, customers,<br/>payments, expenses, audit)]
-    UI --> R2[(R2<br/>logo, receipts)]
+    UI --> R2[(R2<br/>logo, attachments)]
     P --> D1
     UI --> mail[Cloudflare Email Service<br/>or Resend]
     cron --> D1
@@ -94,7 +95,7 @@ flowchart LR
 - **Every query is scoped to one business.** The server looks up the person's membership of the
   business named in the URL on every call, and every read and write carries that business's id.
 - **PDFs are drawn on demand** with [pdf-lib](https://pdf-lib.js.org) in the Worker: no browser,
-  no stored copies to go stale. R2 holds only your logo and expense receipts.
+  no stored copies to go stale. R2 holds only your logo and the files attached to records.
 - **Money is integers.** Laari and cents, quantities in thousandths, rates in basis points, one
   totals function shared by the editor and the server. GST rounds half away from zero.
 
@@ -265,8 +266,13 @@ Two layers, from the first day:
   pnpm exec wrangler d1 execute invoiceflare --remote --file restore.sql
   ```
 
-Files in R2 (logos, receipts, original PDFs) are stored by R2 itself; copy the bucket with
-`rclone` or R2's own replication if you want a second location.
+**Files are not in the daily copy.** Logos, attachments (cheque photos, slips, receipts,
+contracts) and imported original PDFs stay in R2 under `b/<business id>/`; the backup holds the
+`attachments` table (which file belongs to which payment, document, expense or customer, and its
+R2 key), so a restored database points at the same objects as long as the bucket is kept. A
+restore never deletes R2 objects. For a second copy of the files, copy the bucket with `rclone`
+or R2's own replication; deleting a record (or an attachment) deletes its files from R2 at once,
+and only those copies or D1 Time Travel plus such a copy bring them back.
 
 ## 🔒 Security model
 
@@ -284,6 +290,8 @@ Files in R2 (logos, receipts, original PDFs) are stored by R2 itself; copy the b
   | Accountant | Everything except settings and users.                                      |
   | Staff      | Quotes, invoices, expenses and customers. No reports, payments or deletes. |
 
+  Anyone in the business can attach files; only owners and accountants can remove them.
+
 - **Businesses can't see each other.** Every query carries the business's id, records are looked
   up by id _and_ business, and a business hostname answers for its own business only. Tests
   check that one business's customers, invoices, expenses and returns can't be reached through
@@ -292,7 +300,10 @@ Files in R2 (logos, receipts, original PDFs) are stored by R2 itself; copy the b
   custom header on every server function call).
 - **Public links are unguessable and revocable**: 32 random characters (about 186 bits), only for
   issued documents, turned off from the document page.
-- **Receipts can't attack the app**: served with `Content-Security-Policy: sandbox` and `nosniff`.
+- **Attachments can't attack the app**: the type is read from the file's own bytes (JPEG, PNG,
+  WebP, HEIC or PDF, never the name or the browser's word), up to 20 MB, and served with
+  `Content-Security-Policy: sandbox` and `nosniff`. Only members see them; a public link shows a
+  document's attachment only when it is ticked "show on the public link" (off by default).
 - **Issued documents don't change.** Corrections are credit notes or voids; numbers are never
   reused. Every change is in the audit log, with who and when.
 

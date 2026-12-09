@@ -1,5 +1,6 @@
 /** Customers, their contacts, balances and statements. */
 import type { ContactInput, CustomerInput } from "@/lib/schemas"
+import { attachmentsCleanup, deleteObjects } from "./attachments"
 import { auditStatement } from "./audit"
 import { likePattern, newId, now, pageOf } from "./db"
 import type { Page, Scope } from "./db"
@@ -328,7 +329,12 @@ export async function setCustomerArchived(
 }
 
 /** Only a customer with no documents or payments can be deleted; others can be archived. */
-export async function deleteCustomer(s: Scope, id: string, by: string): Promise<void> {
+export async function deleteCustomer(
+  s: Scope,
+  id: string,
+  by: string,
+  bucket?: R2Bucket
+): Promise<void> {
   const c = await getCustomer(s, id)
   const used = await s.db
     .prepare(
@@ -339,7 +345,9 @@ export async function deleteCustomer(s: Scope, id: string, by: string): Promise<
   if ((used?.n ?? 0) > 0) {
     throw new AppError(400, "IN_USE", `${c.name} has documents. Archive the customer instead.`)
   }
+  const files = await attachmentsCleanup(s, "customer", id)
   await s.db.batch([
+    files.statement,
     s.db.prepare("DELETE FROM customers WHERE id = ? AND business_id = ?").bind(id, s.bid),
     auditStatement(s, {
       actor: by,
@@ -349,6 +357,7 @@ export async function deleteCustomer(s: Scope, id: string, by: string): Promise<
       summary: `Deleted customer ${c.name}`,
     }),
   ])
+  if (bucket) await deleteObjects(bucket, files.keys)
 }
 
 /** Who gets a kind of mail by default: every flagged contact's addresses, else the customer's own. */

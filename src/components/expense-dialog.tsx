@@ -1,7 +1,12 @@
 /** Add or edit an expense, with a receipt photo straight from the phone's camera. */
-import { CameraIcon, FileIcon, XIcon } from "lucide-react"
 import * as React from "react"
 import { toast } from "sonner"
+import {
+  AttachButtons,
+  AttachmentsPanel,
+  PendingFiles,
+  uploadAttachment,
+} from "@/components/attachments"
 import { useAction } from "@/components/dialogs"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -18,29 +23,13 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
-import { createExpenseFn, removeReceiptFn, updateExpenseFn } from "@/functions"
+import { createExpenseFn, updateExpenseFn } from "@/functions"
 import { useAppInfo, useBusiness } from "@/hooks/use-app-info"
 import { FX_SCALE, formatFx, minorToDecimal, parseFx, parseMoney } from "@/lib/money"
 import type { ExpenseInput } from "@/lib/schemas"
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/schemas"
 import { taxIncluded } from "@/lib/totals"
 import type { Expense } from "@/server/expenses"
-
-export async function uploadReceipt(
-  business: string,
-  expenseId: string,
-  file: File
-): Promise<void> {
-  const body = new FormData()
-  body.append("file", file)
-  const response = await fetch(`/b/${business}/_receipt/${expenseId}`, { method: "POST", body })
-  if (!response.ok) {
-    const data = (await response.json().catch(() => null)) as {
-      error?: { message?: string }
-    } | null
-    throw new Error(data?.error?.message ?? "The receipt could not be uploaded.")
-  }
-}
 
 /** Mounted only while open, so every opening starts from the expense (or blank). */
 export function ExpenseDialog(props: React.ComponentProps<typeof ExpenseDialogBody>) {
@@ -88,7 +77,7 @@ function ExpenseDialogBody({
       ? (existing!.paymentMethod as (typeof PAYMENT_METHODS)[number])
       : "bank_transfer"
   )
-  const [file, setFile] = React.useState<File | null>(null)
+  const [files, setFiles] = React.useState<Array<File>>([])
   const [errors, setErrors] = React.useState<Record<string, string>>({})
 
   // GST follows the total at the default rate until it is typed in by hand.
@@ -136,11 +125,11 @@ function ExpenseDialogBody({
           ? (await updateExpenseFn({ data: { business, id: existing.id, expense: input } }),
             existing.id)
           : await createExpenseFn({ data: { business, expense: input } })
-        if (file) {
+        for (const file of files) {
           try {
-            await uploadReceipt(business, id, file)
+            await uploadAttachment(business, "expense", id, file)
           } catch (error) {
-            toast.error(error instanceof Error ? error.message : "The receipt was not saved.")
+            toast.error(error instanceof Error ? error.message : `${file.name} was not saved.`)
           }
         }
         return id
@@ -328,61 +317,31 @@ function ExpenseDialogBody({
               onChange={(e) => setDescription(e.target.value)}
             />
           </Field>
-          <Field className="sm:col-span-2">
+          <Field className="min-w-0 sm:col-span-2">
             <FieldLabel>Receipt</FieldLabel>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" nativeButton={false} render={<label htmlFor="ex-camera" />}>
-                <CameraIcon />
-                Take photo
-              </Button>
-              <Button variant="outline" nativeButton={false} render={<label htmlFor="ex-file" />}>
-                <FileIcon />
-                Choose file
-              </Button>
-              <input
-                id="ex-camera"
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="sr-only"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            {existing ? (
+              <AttachmentsPanel
+                entityType="expense"
+                entityId={existing.id}
+                cameraLabel="Take photo"
+                fileLabel="Choose file"
               />
-              <input
-                id="ex-file"
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/heic,application/pdf"
-                className="sr-only"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              />
-              {file && <span className="truncate text-sm">{file.name}</span>}
-              {!file && existing?.hasReceipt && (
-                <span className="flex items-center gap-1 text-sm">
-                  <a
-                    href={`/b/${business}/_receipt/${existing.id}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline underline-offset-4"
-                  >
-                    Current receipt
-                  </a>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Remove receipt"
-                    onClick={() =>
-                      void run(
-                        () => removeReceiptFn({ data: { business, id: existing.id } }),
-                        "Receipt removed"
-                      )
-                    }
-                  >
-                    <XIcon />
-                  </Button>
-                </span>
-              )}
-            </div>
+            ) : (
+              <>
+                <AttachButtons
+                  id="ex-files"
+                  cameraLabel="Take photo"
+                  fileLabel="Choose file"
+                  onFiles={(picked) => setFiles((f) => [...f, ...picked])}
+                />
+                <PendingFiles
+                  files={files}
+                  onRemove={(i) => setFiles((f) => f.filter((_, j) => j !== i))}
+                />
+              </>
+            )}
             <FieldDescription>
-              A photo or PDF, up to 15 MB. Kept in R2 with the expense.
+              Photos or PDFs, up to 20 MB each. Kept in R2 with the expense.
             </FieldDescription>
           </Field>
         </FieldGroup>
