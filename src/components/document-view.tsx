@@ -330,6 +330,18 @@ export function DocumentView({
         <DocumentPreview doc={doc} />
 
         <div className="flex min-w-0 flex-col gap-4">
+          {doc.internalNotes && (
+            <Card size="sm">
+              <CardHeader>
+                <CardTitle>Internal notes</CardTitle>
+                <CardDescription>Not printed or shared.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm whitespace-pre-line">{doc.internalNotes}</p>
+              </CardContent>
+            </Card>
+          )}
+
           {doc.kind === "invoice" && !isDraft && (
             <Card size="sm">
               <CardHeader>

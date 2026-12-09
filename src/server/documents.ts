@@ -90,6 +90,8 @@ export interface DocumentDetail extends DocumentSummary {
   paid: number
   credited: number
   notes: string
+  /** Never printed, emailed or shared. */
+  internalNotes: string
   terms: string
   lines: Array<DocumentLine>
   buckets: Array<TaxBucket>
@@ -135,6 +137,7 @@ export interface DocumentRow {
   paid: number
   credited: number
   notes: string
+  internal_notes: string
   terms: string
   source_quote_id: string | null
   converted_invoice_id: string | null
@@ -294,6 +297,7 @@ export async function getDocument(s: Scope, id: string): Promise<DocumentDetail>
     paid: row.paid,
     credited: row.credited,
     notes: row.notes,
+    internalNotes: row.internal_notes,
     terms: row.terms,
     lines: lineList,
     buckets: totals.buckets,
@@ -479,9 +483,9 @@ export async function createDocument(
       .prepare(
         `INSERT INTO documents (id, business_id, kind, status, customer_id, customer_name, customer_tin,
           customer_address, issue_date, due_date, valid_until, reference, currency, exchange_rate,
-          tax_mode, subtotal, tax_total, total, subtotal_mvr, tax_total_mvr, total_mvr, notes, terms,
+          tax_mode, subtotal, tax_total, total, subtotal_mvr, tax_total_mvr, total_mvr, notes, internal_notes, terms,
           source_quote_id, credited_invoice_id, recurring_id, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
@@ -505,6 +509,7 @@ export async function createDocument(
         mvr.taxTotalMvr,
         mvr.totalMvr,
         input.notes,
+        input.internalNotes ?? "",
         input.terms,
         extra.sourceQuoteId ?? null,
         kind === "credit_note" ? input.creditedInvoiceId : null,
@@ -558,7 +563,7 @@ export async function updateDocument(
         `UPDATE documents SET customer_id = ?, customer_name = ?, customer_tin = ?, customer_address = ?,
           issue_date = ?, due_date = ?, valid_until = ?, reference = ?, currency = ?, exchange_rate = ?,
           tax_mode = ?, subtotal = ?, tax_total = ?, total = ?, subtotal_mvr = ?, tax_total_mvr = ?,
-          total_mvr = ?, notes = ?, terms = ?, credited_invoice_id = ?, updated_at = ?
+          total_mvr = ?, notes = ?, internal_notes = ?, terms = ?, credited_invoice_id = ?, updated_at = ?
          WHERE id = ?`
       )
       .bind(
@@ -580,6 +585,7 @@ export async function updateDocument(
         mvr.taxTotalMvr,
         mvr.totalMvr,
         input.notes,
+        input.internalNotes ?? row.internal_notes,
         input.terms,
         row.kind === "credit_note" ? input.creditedInvoiceId : null,
         now(),
@@ -755,6 +761,7 @@ export async function convertQuote(
       taxMode: row.tax_mode,
       lines: await linesAsInput(s, id),
       notes: row.notes,
+      internalNotes: row.internal_notes,
       terms: "",
       creditedInvoiceId: null,
     },
@@ -805,6 +812,7 @@ export async function duplicateDocument(s: Scope, id: string, by: string, today:
       taxMode: row.tax_mode,
       lines: await linesAsInput(s, id),
       notes: row.notes,
+      internalNotes: row.internal_notes,
       terms: row.terms,
       creditedInvoiceId: null,
     },

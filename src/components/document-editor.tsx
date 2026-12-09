@@ -170,6 +170,7 @@ export function DocumentEditor({
       : [{ key: newKey(), description: "", unit: "", quantity: "1", rate: "", tax: defaultTax }]
   )
   const [notes, setNotes] = React.useState(existing?.notes ?? "")
+  const [internalNotes, setInternalNotes] = React.useState(existing?.internalNotes ?? "")
   const [terms, setTerms] = React.useState(
     existing?.terms ?? (kind === "quote" ? b.quoteTerms : kind === "invoice" ? b.invoiceTerms : "")
   )
@@ -244,6 +245,7 @@ export function DocumentEditor({
       taxMode,
       lines: parsedLines.map((l) => ({ ...l, quantity: l.quantity!, rate: l.rate! })),
       notes: notes.trim(),
+      internalNotes: internalNotes.trim(),
       terms: terms.trim(),
       creditedInvoiceId: kind === "credit_note" ? creditedInvoiceId : null,
     }
@@ -641,6 +643,29 @@ export function DocumentEditor({
                   />
                 </Field>
               </FieldGroup>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Internal notes</CardTitle>
+              <CardDescription>
+                For your team only. Never printed, emailed or shared.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Field>
+                <FieldLabel htmlFor="internal-notes" className="sr-only">
+                  Internal notes
+                </FieldLabel>
+                <Textarea
+                  id="internal-notes"
+                  rows={3}
+                  value={internalNotes}
+                  onChange={(e) => setInternalNotes(e.target.value)}
+                  placeholder="Where it came from, who asked for it…"
+                />
+              </Field>
             </CardContent>
           </Card>
         </div>

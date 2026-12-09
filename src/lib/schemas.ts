@@ -88,6 +88,8 @@ export const documentSchema = z.object({
   taxMode: z.enum(["line", "document"]).default("document"),
   lines: z.array(lineSchema).min(1, "Add at least one line.").max(200),
   notes: text(4000).default(""),
+  /** For the business only: never printed, emailed or shared. Left as it is when absent. */
+  internalNotes: text(4000).optional(),
   terms: text(4000).default(""),
   /** Credit notes only: the invoice being credited. */
   creditedInvoiceId: idSchema.nullable().default(null),
