@@ -608,3 +608,16 @@ describe("recurring and import", () => {
     expect(doc.lines).toHaveLength(2)
   })
 })
+
+describe("imported originals", () => {
+  it("names the original file when a document has one", async () => {
+    const c = await customer()
+    const id = await createDocument(s, "invoice", input(c), BY)
+    expect((await getDocument(s, id)).originalName).toBeNull()
+    await s.db
+      .prepare("UPDATE documents SET original_key = ?, original_name = ? WHERE id = ?")
+      .bind(`b/${s.bid}/originals/${id}.pdf`, "INV19072026.pdf", id)
+      .run()
+    expect((await getDocument(s, id)).originalName).toBe("INV19072026.pdf")
+  })
+})
