@@ -15,7 +15,7 @@
 ![TypeScript 7](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white)
 
 **[Features](#-features)** · **[How it works](#-how-it-works)** · **[Deploy](#-deploy)** ·
-**[Businesses](#-businesses-and-hostnames)** · **[Email](#-email)** · **[MIRA](#-mira-gst)** · **[Security](#-security-model)** · **[Develop](#-develop)**
+**[Businesses](#-businesses-and-hostnames)** · **[Email](#-email)** · **[MIRA](#-mira-gst)** · **[Backups](#-backups)** · **[Security](#-security-model)** · **[Develop](#-develop)**
 
 <br>
 
@@ -243,6 +243,30 @@ MIRAconnect. An income-tax tab gives the year's revenue, expenses and profit.
 Rates (8% general, 17% tourism from 1 July 2025), deadlines, thresholds and tax invoice contents
 are documented with their official sources in **[docs/mira.md](docs/mira.md)**. The app's line
 numbers are its own; match them to the current form's boxes when you file.
+
+## 💾 Backups
+
+Two layers, from the first day:
+
+- **D1 Time Travel** (built in): the database can be put back to any minute of the last 30 days.
+
+  ```bash
+  pnpm exec wrangler d1 time-travel info invoiceflare --timestamp 2026-12-09T08:00:00Z
+  pnpm exec wrangler d1 time-travel restore invoiceflare --timestamp 2026-12-09T08:00:00Z
+  ```
+
+- **A daily copy in R2**: before the daily run, the cron writes every table as gzipped JSON to
+  `backups/db/<date>.json.gz` in the bucket and keeps 60 days of them. These outlive the
+  database. To restore one into a fresh database (create it, apply the migrations, then):
+
+  ```bash
+  pnpm exec wrangler r2 object get invoiceflare/backups/db/2026-12-09.json.gz --remote --file backup.json.gz
+  vpx scripts/restore.ts backup.json.gz > restore.sql
+  pnpm exec wrangler d1 execute invoiceflare --remote --file restore.sql
+  ```
+
+Files in R2 (logos, receipts, original PDFs) are stored by R2 itself; copy the bucket with
+`rclone` or R2's own replication if you want a second location.
 
 ## 🔒 Security model
 
