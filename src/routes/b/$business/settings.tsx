@@ -64,6 +64,7 @@ function SettingsPage() {
     emailReplyTo: business.emailReplyTo,
     remindersEnabled: business.remindersEnabled,
     reminderDays: business.reminderDays.join(", "),
+    taxableActivityNumber: business.taxableActivityNumber,
   }))
   const [banks, setBanks] = React.useState<Array<Bank>>(
     business.bankAccounts.map((b) => ({ ...b, key: `b${++k}` }))
@@ -313,6 +314,17 @@ function SettingsPage() {
                 onChange={(e) => set("defaultTaxRate", e.target.value)}
               />
               <FieldDescription>8 general, 17 tourism (from 1 July 2025).</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="s-activity">Taxable activity number</FieldLabel>
+              <Input
+                id="s-activity"
+                value={form.taxableActivityNumber}
+                onChange={(e) => set("taxableActivityNumber", e.target.value)}
+              />
+              <FieldDescription>
+                From your GST registration certificate; on MIRA's statements.
+              </FieldDescription>
             </Field>
             <Field data-invalid={Boolean(errors.usdRate) || undefined}>
               <FieldLabel htmlFor="s-usd">Default USD rate (MVR per USD)</FieldLabel>

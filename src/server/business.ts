@@ -51,6 +51,7 @@ export interface Business {
   emailFromAddress: string
   emailReplyTo: string
   remindersEnabled: boolean
+  taxableActivityNumber: string
   reminderDays: Array<number>
   updatedAt: number | null
 }
@@ -90,6 +91,7 @@ interface BusinessRow {
   email_from_address: string
   email_reply_to: string
   reminders_enabled: number
+  taxable_activity_number: string
   reminder_days: string
   updated_at: number | null
 }
@@ -150,6 +152,7 @@ const toBusiness = (r: BusinessRow): Business => ({
   emailFromAddress: r.email_from_address,
   emailReplyTo: r.email_reply_to,
   remindersEnabled: r.reminders_enabled === 1,
+  taxableActivityNumber: r.taxable_activity_number,
   reminderDays: parseReminderDays(r.reminder_days),
   updatedAt: r.updated_at,
 })
@@ -302,6 +305,7 @@ export async function saveBusiness(s: Scope, input: BusinessInput, by: string): 
           payment_terms_days = ?, quote_validity_days = ?, invoice_terms = ?, quote_terms = ?,
           footer_note = ?, usd_rate = ?, time_zone = ?, email_provider = ?, email_from_name = ?,
           email_from_address = ?, email_reply_to = ?, reminders_enabled = ?, reminder_days = ?,
+          taxable_activity_number = ?,
           updated_at = ?, updated_by = ?
          WHERE id = ?`
       )
@@ -337,6 +341,7 @@ export async function saveBusiness(s: Scope, input: BusinessInput, by: string): 
         input.emailReplyTo,
         input.remindersEnabled ? 1 : 0,
         parseReminderDays(input.reminderDays).join(","),
+        input.taxableActivityNumber ?? "",
         now(),
         by,
         s.bid

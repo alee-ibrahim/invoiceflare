@@ -53,10 +53,52 @@ zero-rated, exempt or out of scope.
   https://www.mira.gov.mv/Forms/View/Input-Tax-Statement
 - **Output Tax Statement** (v25.1) is required when the previous year's income was
   **MVR 5 million or more**. https://www.mira.gov.mv/Forms/View/output-tax-statement-v25.1
-- Columns used by the exports (from circular 220-TP/CIR/2015/06,
-  https://www.gazette.gov.mv/iulaan/print/29646): number, TIN, name, invoice number, invoice
-  date, invoice total, GST. **The current template columns are unverified**: MIRAconnect
-  requires MIRA's own templates, so copy the exported columns into them.
+
+### The Excel files invoiceflare produces
+
+Their layout follows MIRA's own **Input Tax Statement version 25.1** template (the `.xlsx` and
+the "How to complete the Input Tax Statement" notes MIRA publishes with it) and the Output Tax
+Statement workbook the business already filed from its Invoice Ninja install. All are `.xlsx`;
+amounts are MVR, converted at each document's own exchange rate (Invoice Ninja used a fixed
+15.42).
+
+**Input Tax Statement** (`Input_Tax_Statement_<business>_<period>.xlsx`, sheet
+`Input Tax Statement`), as in the template:
+
+- `M1` "Version 25.1"; `A2:M2` merged title "Input Tax Statement"; `A4` TIN, `A5` Taxpayer
+  Name, `A6` Taxable Period; `A8` the note on "Revenue" and "Capital"; headers in row 10, data
+  from row 11.
+- Columns: `#` · Supplier TIN · Supplier Name · Supplier Invoice Number · Invoice Date ·
+  Invoice Total (excluding GST) · GST Charged at 6% · 8% · 12% · 16% · 17% · Your Taxable
+  Activity Number · Revenue / Capital.
+- Rules from MIRA's notes: serial numbers ascending; the supplier's 13-character TIN with "GST"
+  in capitals; the invoice number and date as on the tax invoice, the date written long ("1 July
+  2025", an Excel date formatted `d mmmm yyyy`); the total excluding GST; the GST under the rate
+  the supplier charged (each expense records that rate); the taxable activity number from the
+  GST registration certificate (Settings); "Revenue" or "Capital" per expense.
+- Only expenses marked **claimable** with GST on them are listed: input tax needs the full tax
+  invoice (MIRA). An invoice that is part capital, part revenue is entered as two expenses (MIRA
+  asks for two rows); Invoice Ninja split by a fixed 50% guess, which invoiceflare does not.
+- Amount cells use the template's accounting format `_(* #,##0.00_);_(* (#,##0.00);_(* "-"??_);_(@_)`.
+
+**Output Tax Statement** (`Output_Tax_Statement_<business>_<period>.xlsx`):
+
+- Sheet `TaxInvoices`, one row per issued tax invoice to a customer **with a TIN**: Customer TIN
+  · Customer Name · Invoice No. · Invoice Date · Value of Supplies Subject to GST at 8% or 17% ·
+  Value of Zero-Rated Supplies · Value of Exempt Supplies · Value of Out-of-Scope Supplies ·
+  Your Taxable Activity No. Values exclude GST and are split by each line's GST category.
+  Credit notes appear as negative rows.
+- Sheet `OtherTransactions`, one total row for sales to customers without a TIN: Your Taxable
+  Activity No. · the same four values.
+- Invoice Ninja took "sent" invoices and called every untaxed line zero-rated; invoiceflare
+  takes issued (not draft or void) invoices by issue date and uses the category each line was
+  given.
+
+**GST return workbook** (`GST_Return_<business>_<period>.xlsx`): a `GST Return` summary sheet
+(supplies by kind and rate, output tax, input tax, net payable, due date) followed by both
+statements, to check the figures against before filing on MIRAconnect. The summary's line order
+follows the return; the official box numbers of the current MIRA 205/206 forms remain
+**unverified**.
 
 ## Tax invoices
 

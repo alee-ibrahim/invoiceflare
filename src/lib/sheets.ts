@@ -115,31 +115,96 @@ function columnIndex(ref: string): number {
   return n - 1
 }
 
-export interface Sheet {
-  name: string
-  rows: ReadonlyArray<Row>
+/** Cell styles the workbooks use (indexes into styles.xml's cellXfs). */
+export const CELL_STYLES = {
+  plain: 0,
+  bold: 1,
+  /** Bold, wrapped, vertically centred: a column header. */
+  header: 2,
+  /** Excel's accounting format with two decimals, as in MIRA's templates. */
+  money: 3,
+  /** A date shown as "1 July 2025", MIRA's long date format. */
+  date: 4,
+  /** A large bold title. */
+  title: 5,
+} as const
+
+export type CellStyle = keyof typeof CELL_STYLES
+
+/** A value with a style. Dates are Excel serial numbers (see `dateToExcelSerial`). */
+export interface StyledCell {
+  v: string | number | null
+  s: CellStyle
 }
 
-/** A workbook of plain tables. The first row of each sheet is bold, as a header. */
+export interface Sheet {
+  name: string
+  rows: ReadonlyArray<ReadonlyArray<Cell | StyledCell>>
+  /** Column widths in characters, from column A. */
+  cols?: ReadonlyArray<number>
+  /** Ranges such as "A2:M2". */
+  merges?: ReadonlyArray<string>
+  /** Row heights in points, by 1-based row number. */
+  rowHeights?: Readonly<Record<number, number>>
+  /** Make the first row bold (plain tables). Default true. */
+  boldFirstRow?: boolean
+}
+
+/** "2025-07-01" -> 45839, the number Excel stores for that date. */
+export function dateToExcelSerial(date: string): number {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number]
+  return Date.UTC(y, m - 1, d) / 86_400_000 + 25569
+}
+
+const ACCOUNTING = '_(* #,##0.00_);_(* \\(#,##0.00\\);_(* "-"??_);_(@_)'
+
+const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="${xmlEscapeAttr(ACCOUNTING)}"/><numFmt numFmtId="165" formatCode="d mmmm yyyy"/></numFmts><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="6"><xf fontId="0"/><xf fontId="1" applyFont="1"/><xf fontId="1" applyFont="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf fontId="0" numFmtId="164" applyNumberFormat="1"/><xf fontId="0" numFmtId="165" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left"/></xf><xf fontId="2" applyFont="1"/></cellXfs></styleSheet>`
+
+function xmlEscapeAttr(s: string): string {
+  return s.replace(
+    /[&<>"]/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!
+  )
+}
+
+function isStyled(value: Cell | StyledCell): value is StyledCell {
+  return typeof value === "object" && value !== null
+}
+
+/**
+ * A workbook. Plain sheets get a bold first row; sheets with styled cells,
+ * widths, merged ranges and row heights follow MIRA's own templates.
+ */
 export function toXlsx(sheets: ReadonlyArray<Sheet>): Uint8Array {
-  const sheetXml = (rows: ReadonlyArray<Row>) => {
-    const body = rows
+  const sheetXml = (sheet: Sheet) => {
+    const boldFirst = sheet.boldFirstRow ?? true
+    const body = sheet.rows
       .map((row, r) => {
         const cells = row
-          .map((value, c) => {
-            if (value === null || value === "") return ""
+          .map((raw, c) => {
+            const styled = isStyled(raw)
+            const value = styled ? raw.v : raw
+            const styleIndex = styled ? CELL_STYLES[raw.s] : r === 0 && boldFirst ? 1 : 0
             const ref = `${columnName(c)}${r + 1}`
-            const style = r === 0 ? ' s="1"' : ""
+            const style = styleIndex ? ` s="${styleIndex}"` : ""
+            if (value === null || value === "") return style ? `<c r="${ref}"${style}/>` : ""
             if (typeof value === "number" && Number.isFinite(value)) {
               return `<c r="${ref}"${style}><v>${value}</v></c>`
             }
             return `<c r="${ref}"${style} t="inlineStr"><is><t xml:space="preserve">${xmlEscape(String(value))}</t></is></c>`
           })
           .join("")
-        return `<row r="${r + 1}">${cells}</row>`
+        const height = sheet.rowHeights?.[r + 1]
+        return `<row r="${r + 1}"${height ? ` ht="${height}" customHeight="1"` : ""}>${cells}</row>`
       })
       .join("")
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`
+    const cols = sheet.cols?.length
+      ? `<cols>${sheet.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>`
+      : ""
+    const merges = sheet.merges?.length
+      ? `<mergeCells count="${sheet.merges.length}">${sheet.merges.map((m) => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>`
+      : ""
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${cols}<sheetData>${body}</sheetData>${merges}</worksheet>`
   }
   const names = sheets.map((s, i) =>
     xmlEscape(s.name.replace(/[[\]:*?/\\]/g, " ").slice(0, 31) || `Sheet${i + 1}`)
@@ -157,12 +222,10 @@ export function toXlsx(sheets: ReadonlyArray<Sheet>): Uint8Array {
     "xl/_rels/workbook.xml.rels": strToU8(
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`
     ),
-    "xl/styles.xml": strToU8(
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf fontId="0"/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`
-    ),
+    "xl/styles.xml": strToU8(STYLES_XML),
   }
   sheets.forEach((s, i) => {
-    files[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(sheetXml(s.rows))
+    files[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(sheetXml(s))
   })
   return zipSync(files, { level: 6 })
 }
