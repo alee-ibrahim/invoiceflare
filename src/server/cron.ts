@@ -7,10 +7,14 @@
  *      their validity date expire.
  *   3. Reminders: overdue invoices get an email on each of the reminder days.
  *
+ * Before any of that, Cloudflare Access is re-synced with the members
+ * (src/server/access-sync.ts), which repairs any sync that failed.
+ *
  * Every business is run in turn. Each step catches its own failures, so one
  * bad schedule, bounced address or broken business does not stop the rest.
  */
 import { today as todayIn } from "@/lib/dates"
+import { syncAccess } from "./access-sync"
 import { getBusiness } from "./business"
 import { auditStatement } from "./audit"
 import { now } from "./db"
@@ -36,6 +40,9 @@ export interface CronReport {
 
 /** The daily run for every business in the install. */
 export async function runDaily(env: AppEnv, at = Date.now()): Promise<Array<CronReport>> {
+  // Repairs any Cloudflare Access sync that failed since yesterday. Never throws.
+  const access = await syncAccess(env, { actor: "cron" })
+  if (access.status === "failed") console.error("daily access sync failed", access.error)
   const { results } = await env.DB.prepare(
     "SELECT id, slug FROM businesses WHERE archived_at IS NULL ORDER BY created_at"
   ).all<{ id: string; slug: string }>()

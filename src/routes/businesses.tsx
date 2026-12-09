@@ -38,6 +38,7 @@ import {
   setAdminFn,
 } from "@/functions"
 import { useMe } from "@/hooks/use-app-info"
+import { warnIfAccessFailed } from "@/lib/access-toast"
 import type { BusinessSummary } from "@/server/business"
 
 /** Install admins: every business, their owners and hostnames, and the admins. */
@@ -51,6 +52,7 @@ async function act<T>(router: ReturnType<typeof useRouter>, work: () => Promise<
   try {
     const result = await work()
     toast.success(done)
+    warnIfAccessFailed(result)
     await router.invalidate()
     return result
   } catch (error) {
@@ -373,8 +375,9 @@ function DomainsDialog({ business, onClose }: { business: BusinessSummary; onClo
     accessAud: string
   }) => {
     try {
-      await saveDomainFn({ data: { businessId: business.id, ...input } })
+      const result = await saveDomainFn({ data: { businessId: business.id, ...input } })
       toast.success("Saved")
+      warnIfAccessFailed(result)
       setVersion((v) => v + 1)
       return true
     } catch (error) {
@@ -428,9 +431,11 @@ function DomainsDialog({ business, onClose }: { business: BusinessSummary; onClo
                 aria-label={`Remove ${d.hostname}`}
                 onClick={async () => {
                   try {
-                    await removeDomainFn({
-                      data: { businessId: business.id, hostname: d.hostname },
-                    })
+                    warnIfAccessFailed(
+                      await removeDomainFn({
+                        data: { businessId: business.id, hostname: d.hostname },
+                      })
+                    )
                     setVersion((v) => v + 1)
                   } catch (error) {
                     toast.error(error instanceof Error ? error.message : "Could not remove.")

@@ -155,19 +155,67 @@ OWNER_EMAIL=you@example.com
 EOF
 ```
 
-| Variable          | What it is                                                                                                       |
-| :---------------- | :--------------------------------------------------------------------------------------------------------------- |
-| `CONSOLE_HOST`    | The app's hostname.                                                                                              |
-| `ACCESS_TEAM`     | Your Zero Trust team name, the `<team>` in `<team>.cloudflareaccess.com`.                                        |
-| `ACCESS_AUD`      | The Access application's Audience (AUD) tag; several, comma-separated, for more Access applications.             |
-| `OWNER_EMAIL`     | Optional. Who becomes the install's admin on first sign-in. Without it, the first person through Access does.    |
-| `BASE_DOMAIN`     | Optional. Gives every business `<slug>.BASE_DOMAIN`; see [Businesses and hostnames](#-businesses-and-hostnames). |
-| `FALLBACK_ORIGIN` | Optional. Your Cloudflare for SaaS fallback origin, shown to businesses adding their own domain.                 |
-| `PUBLIC_HOST`     | Optional. A separate hostname for public document links.                                                         |
-| `RESEND_API_KEY`  | Optional. Only if you send email through Resend (a secret).                                                      |
+| Variable                                                    | What it is                                                                                                       |
+| :---------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------- |
+| `CONSOLE_HOST`                                              | The app's hostname.                                                                                              |
+| `ACCESS_TEAM`                                               | Your Zero Trust team name, the `<team>` in `<team>.cloudflareaccess.com`.                                        |
+| `ACCESS_AUD`                                                | The Access application's Audience (AUD) tag; several, comma-separated, for more Access applications.             |
+| `OWNER_EMAIL`                                               | Optional. Who becomes the install's admin on first sign-in. Without it, the first person through Access does.    |
+| `BASE_DOMAIN`                                               | Optional. Gives every business `<slug>.BASE_DOMAIN`; see [Businesses and hostnames](#-businesses-and-hostnames). |
+| `FALLBACK_ORIGIN`                                           | Optional. Your Cloudflare for SaaS fallback origin, shown to businesses adding their own domain.                 |
+| `PUBLIC_HOST`                                               | Optional. A separate hostname for public document links.                                                         |
+| `RESEND_API_KEY`                                            | Optional. Only if you send email through Resend (a secret).                                                      |
+| `CF_ACCOUNT_ID`, `CF_ACCESS_API_TOKEN`, `CF_ACCESS_APP_IDS` | Optional. Keep Access in step with the members; see [below](#keep-access-in-step-with-the-members).              |
 
 Deploys never touch them (`keep_vars`, and no `vars` block in `wrangler.jsonc`). Until
 `ACCESS_TEAM` and `ACCESS_AUD` are set, the app lets no one in.
+
+### Keep Access in step with the members
+
+Optional, and recommended: with an API token, the app keeps Cloudflare Access itself up to date,
+so adding someone in **Members** lets them through Access, and removing them (from every
+business) shuts them out at Access too. Without it, the Members page says **Access not
+synced** and you add each email to your Access policy by hand.
+
+The app owns one **reusable Access policy**, `invoiceflare members (managed)`, action
+**Allow**, whose include list is every member of every (unarchived) business, every install
+admin and `OWNER_EMAIL`, which is never removed. After each member add, role change or removal,
+admin change, business archive and domain change, it computes the whole list and puts it, so
+every sync is complete and repeating one changes nothing. It attaches the policy to:
+
+- the Access applications whose AUD is in `ACCESS_AUD`;
+- a verified business domain's own Access application (the AUD entered in its domain settings);
+- any application listed in `CF_ACCESS_APP_IDS` (comma-separated ids).
+
+It edits no other policy, never removes a policy from an application, and never changes an
+application with a **Bypass** policy (the public-links one), whatever `CF_ACCESS_APP_IDS` says.
+
+**Token.** **My Profile → API Tokens → Create Token → Create Custom Token** (or, for a token
+owned by the account, **Manage Account → Account API Tokens**):
+
+| Setting               | Value                                                                 |
+| :-------------------- | :-------------------------------------------------------------------- |
+| Permissions           | **Account** · **Access: Apps and Policies** · **Edit** (nothing else) |
+| Account resources     | **Include** · your account only                                       |
+| Client IP filter, TTL | Optional                                                              |
+
+Set it, and the account id (from the dashboard's account home), on the Worker. The token is a
+secret, so give it on stdin, never as an argument:
+
+```bash
+npx wrangler secret put CF_ACCESS_API_TOKEN --name invoiceflare   # paste, Enter
+printf 'CF_ACCOUNT_ID=%s\n' your-account-id | npx wrangler secret bulk --name invoiceflare
+```
+
+The first sync (the next member change, **Retry** on the Members page, or the daily run at
+01:07 UTC) creates the policy and attaches it. Then, in **Zero Trust → Access controls →
+Applications**, remove the application's other Allow policy (the one you made in step 3), so
+the managed policy is the only one letting people in; otherwise someone removed in the app
+still gets through that one.
+
+**Failures.** The member change is saved whatever Cloudflare answers. A failed sync is written
+to the audit log, the Members page shows **Sync failed** against anyone Access may not have
+yet, with **Retry**, and the daily run syncs again before anything else.
 
 ### 5. Sign in and set up
 
@@ -280,7 +328,10 @@ and only those copies or D1 Time Travel plus such a copy bring them back.
   Access JWT that the Worker verifies (RS256 only, your team's keys, issuer and AUD). Without
   `ACCESS_TEAM` and `ACCESS_AUD` it refuses everything. Service tokens are refused.
 - **Access says who; the users table says what.** Only people an owner has added get in, with
-  the role they were given. Roles are checked on the server on every call:
+  the role they were given. With the [Access sync](#keep-access-in-step-with-the-members) on,
+  Access lets through exactly those people (and the admins), so it stays the outer lock. Its
+  token can edit Access applications and policies only. Roles are checked on the server on
+  every call:
 
   Roles are per business; a person can be an owner in one and staff in another.
 

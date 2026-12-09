@@ -1,13 +1,23 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { createColumnHelper, tableFeatures, useTable } from "@tanstack/react-table"
-import { PencilIcon, Trash2Icon, UserPlusIcon, UsersIcon } from "lucide-react"
+import {
+  PencilIcon,
+  RefreshCwIcon,
+  ShieldAlertIcon,
+  ShieldOffIcon,
+  Trash2Icon,
+  UserPlusIcon,
+  UsersIcon,
+} from "lucide-react"
 import * as React from "react"
+import { toast } from "sonner"
 import { DataTable } from "@/components/data-table"
 import type { ColumnLayout } from "@/components/data-table"
 import { DateCell } from "@/components/date-cell"
 import { ConfirmDialog, useAction } from "@/components/dialogs"
 import { Page, PageHeader } from "@/components/page-header"
 import { ToneBadge } from "@/components/status-badge"
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -22,11 +32,15 @@ import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empt
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { listMembersFn, removeMemberFn, saveMemberFn } from "@/functions"
+import { listMembersFn, removeMemberFn, retryAccessSyncFn, saveMemberFn } from "@/functions"
 import { useAppInfo, useBusiness } from "@/hooks/use-app-info"
+import { warnIfAccessFailed } from "@/lib/access-toast"
 import type { Role } from "@/lib/roles"
 import { ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/roles"
-import type { Member as User } from "@/server/users"
+import type { MemberAccess } from "@/server/access-sync"
+import type { Member } from "@/server/users"
+
+type User = Member & { access: MemberAccess }
 
 export const Route = createFileRoute("/b/$business/users")({
   loader: ({ params }) => listMembersFn({ data: { business: params.business } }),
@@ -37,6 +51,8 @@ export const Route = createFileRoute("/b/$business/users")({
 interface Actions {
   edit: (u: User) => void
   remove: (u: User) => void
+  retry: () => void
+  busy: boolean
   me: string
 }
 const ActionsContext = React.createContext<Actions | null>(null)
@@ -67,6 +83,37 @@ function RowActions({ user }: { user: User }) {
   )
 }
 
+const ACCESS_BADGES: Record<
+  MemberAccess,
+  { tone: "success" | "danger" | "warning" | "muted"; label: string }
+> = {
+  synced: { tone: "success", label: "In Access" },
+  failed: { tone: "danger", label: "Sync failed" },
+  pending: { tone: "warning", label: "Not synced yet" },
+  off: { tone: "muted", label: "Add manually" },
+}
+
+function AccessCell({ access }: { access: MemberAccess }) {
+  const a = React.useContext(ActionsContext)!
+  const badge = ACCESS_BADGES[access]
+  return (
+    <span className="flex items-center gap-1">
+      <ToneBadge tone={badge.tone}>{badge.label}</ToneBadge>
+      {(access === "failed" || access === "pending") && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Retry the Cloudflare Access sync"
+          disabled={a.busy}
+          onClick={a.retry}
+        >
+          <RefreshCwIcon />
+        </Button>
+      )}
+    </span>
+  )
+}
+
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, User>()
 const columns = helper.columns([
@@ -93,6 +140,10 @@ const columns = helper.columns([
       </ToneBadge>
     ),
   }),
+  helper.accessor("access", {
+    header: "Cloudflare Access",
+    cell: (i) => <AccessCell access={i.getValue()} />,
+  }),
   helper.accessor("lastSeenAt", {
     header: "Last seen",
     cell: (i) => <DateCell at={i.getValue()} withTime />,
@@ -106,27 +157,34 @@ const columns = helper.columns([
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
   email: { card: "title" },
   role: { card: "badge", className: "w-36" },
+  access: { card: "badge", className: "w-48" },
   lastSeenAt: { card: "meta", cardLabel: "Last seen", className: "w-52" },
   actions: { className: "w-24", card: "actions" },
 }
 
 function UsersPage() {
   const business = useBusiness()
-  const users = Route.useLoaderData()
+  const { members: users, access } = Route.useLoaderData()
   const info = useAppInfo()
-  const { run } = useAction()
+  const { run, busy } = useAction()
   const [editing, setEditing] = React.useState<User | null | undefined>(undefined)
   const [removing, setRemoving] = React.useState<User | null>(null)
+  const retry = React.useCallback(() => {
+    void run(() => retryAccessSyncFn({ data: { business } })).then((result) => {
+      if (result?.access.status === "ok") toast.success("Cloudflare Access is up to date")
+      warnIfAccessFailed(result)
+    })
+  }, [run, business])
   const actions = React.useMemo(
-    () => ({ edit: setEditing, remove: setRemoving, me: info.user }),
-    [info.user]
+    () => ({ edit: setEditing, remove: setRemoving, retry, busy, me: info.user }),
+    [info.user, retry, busy]
   )
   const table = useTable({ features, columns, data: users, getRowId: (u) => u.email })
   return (
     <Page>
       <PageHeader
         title="Members"
-        description="Who can use this business, and what each may do. Cloudflare Access decides who can sign in at all."
+        description="Who can use this business, and what each may do. Members are kept in Cloudflare Access, which decides who can sign in at all."
         actions={
           <Button onClick={() => setEditing(null)}>
             <UserPlusIcon />
@@ -134,6 +192,32 @@ function UsersPage() {
           </Button>
         }
       />
+      {!access.enabled && (
+        <Alert>
+          <ShieldOffIcon />
+          <AlertTitle>Access not synced</AlertTitle>
+          <AlertDescription>
+            Add the email in Cloudflare Access manually: this install has no Access API token
+            (CF_ACCESS_API_TOKEN and CF_ACCOUNT_ID).
+          </AlertDescription>
+        </Alert>
+      )}
+      {access.enabled && access.lastError && (
+        <Alert variant="destructive">
+          <ShieldAlertIcon />
+          <AlertTitle>Cloudflare Access is out of date</AlertTitle>
+          <AlertDescription>
+            The last sync failed: {access.lastError}. Members' changes are saved; Access may still
+            let in someone removed, or keep out someone added. The daily run retries too.
+          </AlertDescription>
+          <AlertAction>
+            <Button size="sm" variant="outline" disabled={busy} onClick={retry}>
+              <RefreshCwIcon />
+              Retry
+            </Button>
+          </AlertAction>
+        </Alert>
+      )}
       <ActionsContext.Provider value={actions}>
         <DataTable
           table={table}
@@ -172,11 +256,13 @@ function UsersPage() {
         open={removing !== null}
         onOpenChange={(o) => !o && setRemoving(null)}
         title={`Remove ${removing?.email}?`}
-        description="They can no longer use invoiceflare, even if Access lets them through. Their history stays in the audit log."
+        description="They can no longer use this business. Unless they belong to another business or are an admin, they are taken out of Cloudflare Access too. Their history stays in the audit log."
         confirm="Remove"
         destructive
         onConfirm={() =>
-          run(() => removeMemberFn({ data: { business, email: removing!.email } }), "Removed")
+          run(() => removeMemberFn({ data: { business, email: removing!.email } }), "Removed").then(
+            warnIfAccessFailed
+          )
         }
       />
     </Page>
@@ -211,7 +297,7 @@ function UserDialogBody({
         <DialogHeader>
           <DialogTitle>{user ? "Edit person" : "Add a person"}</DialogTitle>
           <DialogDescription>
-            Use the email they sign in to Cloudflare Access with.
+            Use the email they sign in with. It is added to Cloudflare Access for them.
           </DialogDescription>
         </DialogHeader>
         <FieldGroup>
@@ -260,6 +346,7 @@ function UserDialogBody({
                   }),
                 "Saved"
               )
+              warnIfAccessFailed(ok)
               if (ok !== undefined) onOpenChange(false)
             }}
           >

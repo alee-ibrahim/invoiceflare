@@ -117,6 +117,7 @@ const RESTORE_ORDER = [
   "attachments",
   "email_log",
   "audit_log",
+  "access_sync",
 ]
 
 function sqlValue(v: unknown): string {
