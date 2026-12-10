@@ -205,6 +205,28 @@ describe("invoices", () => {
     expect((await getBusiness(s)).invoiceNext).toBe(11)
   })
 
+  it("numbers each kind in its own series, even with the same prefix", async () => {
+    // Invoice Ninja numbers quotes and invoices separately: "0001" can be both.
+    await s.db
+      .prepare("UPDATE businesses SET invoice_prefix = '', quote_prefix = '' WHERE id = ?")
+      .bind(s.bid)
+      .run()
+    const c = await customer()
+    const quote = await createDocument(s, "quote", input(c, { dueDate: null }), BY)
+    const invoice = await createDocument(s, "invoice", input(c), BY)
+    await issueDocument(s, quote, BY, TODAY)
+    await issueDocument(s, invoice, BY, TODAY)
+    expect((await getDocument(s, quote)).number).toBe("0001")
+    expect((await getDocument(s, invoice)).number).toBe("0001")
+    // Within a kind a number is still taken once.
+    await expect(
+      s.db
+        .prepare("UPDATE documents SET number = '0001' WHERE id = ?")
+        .bind(await createDocument(s, "invoice", input(c), BY))
+        .run()
+    ).rejects.toThrow(/UNIQUE/)
+  })
+
   it("converts USD documents to MVR at their own rate", async () => {
     const c = await customer()
     const id = await createDocument(

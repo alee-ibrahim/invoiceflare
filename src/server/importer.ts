@@ -219,8 +219,8 @@ async function importDocuments(
       continue
     }
     const dup = await ctx.db
-      .prepare("SELECT 1 FROM documents WHERE business_id = ? AND number = ?")
-      .bind(ctx.bid, number)
+      .prepare("SELECT 1 FROM documents WHERE business_id = ? AND kind = ? AND number = ?")
+      .bind(ctx.bid, kind, number)
       .first()
     if (dup) {
       fail(`${number} already exists; skipped.`)
