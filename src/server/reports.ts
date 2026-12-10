@@ -9,6 +9,7 @@ import { addMonths, daysBetween, startOfMonth } from "@/lib/dates"
 import type { FilingPeriod, GstReturnFigures, PeriodId, PurchaseRow, SaleRow } from "@/lib/mira"
 import { filingDueDate, gstReturnFigures, periodOf, periodRange } from "@/lib/mira"
 import { toMvr } from "@/lib/money"
+import { itemKey, itemOfLine } from "@/lib/products"
 import type { TaxCategory } from "@/lib/totals"
 import { BALANCE_MVR_SQL } from "./customers"
 import type { Scope } from "./db"
@@ -267,8 +268,10 @@ export async function salesByItem(s: Scope, from: string, to: string) {
   const db = s.db
   const { results } = await db
     .prepare(
-      `SELECT l.description, l.unit, l.quantity, l.amount, d.exchange_rate AS fx, d.kind
+      `SELECT l.description, l.unit, l.quantity, l.amount, d.exchange_rate AS fx, d.kind,
+         p.id AS product_id, p.name AS product_name, p.unit AS product_unit, p.code AS product_code
        FROM document_lines l JOIN documents d ON d.id = l.document_id
+       LEFT JOIN products p ON p.id = l.product_id AND p.business_id = d.business_id
        WHERE d.business_id = ? AND d.kind IN ('invoice', 'credit_note') AND d.${ISSUED} AND d.issue_date BETWEEN ? AND ?`
     )
     .bind(s.bid, from, to)
@@ -279,16 +282,37 @@ export async function salesByItem(s: Scope, from: string, to: string) {
       amount: number
       fx: number
       kind: string
+      product_id: string | null
+      product_name: string | null
+      product_unit: string | null
+      product_code: string | null
     }>()
   const items = new Map<
     string,
-    { item: string; unit: string; quantity: number; value: number; lines: number }
+    {
+      item: string
+      unit: string
+      productId: string | null
+      code: string
+      quantity: number
+      value: number
+      lines: number
+    }
   >()
   for (const r of results) {
-    const name = r.description.split("\n")[0]!.trim()
-    const key = `${name.toLowerCase()}|${r.unit.toLowerCase()}`
+    // Lines from the product list group by product; the rest by their text.
+    const own = itemOfLine(r.description, r.unit)
+    const key = r.product_id ? `product:${r.product_id}` : `text:${itemKey(own)}`
     const sign = r.kind === "credit_note" ? -1 : 1
-    const item = items.get(key) ?? { item: name, unit: r.unit, quantity: 0, value: 0, lines: 0 }
+    const item = items.get(key) ?? {
+      item: r.product_name ?? own.name,
+      unit: r.product_id ? (r.product_unit ?? "") : own.unit,
+      productId: r.product_id,
+      code: r.product_code ?? "",
+      quantity: 0,
+      value: 0,
+      lines: 0,
+    }
     item.quantity += sign * r.quantity
     item.value += sign * toMvr(r.amount, r.fx)
     item.lines += 1

@@ -36,7 +36,15 @@ import {
 import { Input } from "@/components/ui/input"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { deleteExpenseFn, expenseCategoriesFn, listExpensesFn } from "@/functions"
+import {
+  AssignProjectBar,
+  ProjectSelect,
+  SelectAllHeader,
+  SelectCell,
+  SelectionContext,
+  useSelection,
+} from "@/components/project-select"
+import { deleteExpenseFn, expenseCategoriesFn, listExpensesFn, projectOptionsFn } from "@/functions"
 import { useBusiness, useCan } from "@/hooks/use-app-info"
 import { formatDay } from "@/lib/dates"
 import type { ExpensesSearch } from "@/lib/schemas"
@@ -47,11 +55,12 @@ export const Route = createFileRoute("/b/$business/expenses")({
   validateSearch: expensesSearchSchema,
   loaderDeps: ({ search }) => search,
   loader: async ({ deps, params }) => {
-    const [page, categories] = await Promise.all([
+    const [page, categories, projects] = await Promise.all([
       listExpensesFn({ data: { ...deps, business: params.business } }),
       expenseCategoriesFn({ data: { business: params.business } }),
+      projectOptionsFn({ data: { business: params.business } }),
     ])
-    return { page, categories }
+    return { page, categories, projects }
   },
   head: () => ({ meta: [{ title: "Expenses · invoiceflare" }] }),
   component: ExpensesPage,
@@ -114,6 +123,16 @@ function Actions({ expense }: { expense: Expense }) {
 
 const features = tableFeatures({})
 const helper = createColumnHelper<typeof features, Expense>()
+const selectColumn = helper.display({
+  id: "select",
+  header: () => <SelectAllHeader />,
+  cell: (i) => (
+    <SelectCell
+      id={i.row.original.id}
+      label={`${i.row.original.vendor}, ${formatDay(i.row.original.date)}`}
+    />
+  ),
+})
 const columns = helper.columns([
   helper.accessor("vendor", {
     header: "Paid to",
@@ -134,7 +153,18 @@ const columns = helper.columns([
     ),
   }),
   helper.accessor("date", { header: "Date", cell: (i) => formatDay(i.getValue()) }),
-  helper.accessor("category", { header: "Category" }),
+  helper.accessor("category", {
+    header: "Category",
+    cell: (i) =>
+      i.row.original.projectName ? (
+        <span className="truncate">
+          {i.getValue()}
+          <span className="text-muted-foreground"> · {i.row.original.projectName}</span>
+        </span>
+      ) : (
+        i.getValue()
+      ),
+  }),
   helper.accessor("gst", {
     header: "GST",
     cell: (i) =>
@@ -160,10 +190,12 @@ const columns = helper.columns([
     cell: (i) => <Actions expense={i.row.original} />,
   }),
 ])
+const withSelect = helper.columns([selectColumn, ...columns])
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
+  select: { card: "select", className: "w-10" },
   vendor: { card: "title" },
   date: { card: "meta", className: "w-32" },
-  category: { card: "subtitle", className: "w-48" },
+  category: { card: "subtitle", className: "w-56" },
   gst: { card: "amount", cardLabel: "GST", className: "w-36 text-right" },
   amount: { card: "amount", className: "w-40 text-right" },
   actions: { className: "w-14", card: "actions" },
@@ -171,11 +203,13 @@ const LAYOUT: Partial<Record<string, ColumnLayout>> = {
 
 function ExpensesPage() {
   const business = useBusiness()
-  const { page, categories } = Route.useLoaderData()
+  const { page, categories, projects } = Route.useLoaderData()
   const search = Route.useSearch()
   const navigate = useNavigate()
   const canWrite = useCan("expenses.write")
   const canDelete = useCan("delete")
+  const canAssign = useCan("projects.write") && projects.length > 0
+  const selection = useSelection(React.useMemo(() => page.rows.map((e) => e.id), [page.rows]))
   const { run } = useAction()
   const [editing, setEditing] = React.useState<Expense | null | undefined>(undefined)
   const [removing, setRemoving] = React.useState<Expense | null>(null)
@@ -184,14 +218,21 @@ function ExpensesPage() {
     () => ({ edit: setEditing, remove: setRemoving, canDelete, canWrite }),
     [canDelete, canWrite]
   )
-  const table = useTable({ features, columns, data: page.rows, getRowId: (e) => e.id })
+  const table = useTable({
+    features,
+    columns: canAssign ? withSelect : columns,
+    data: page.rows,
+    getRowId: (e) => e.id,
+  })
   const update = (patch: Partial<ExpensesSearch>) =>
     void navigate({
       from: "/b/$business",
       to: "/b/$business/expenses",
       search: { ...search, ...patch, page: 1 },
     })
-  const filtered = Boolean(search.q || search.category || search.from || search.to)
+  const filtered = Boolean(
+    search.q || search.category || search.from || search.to || search.project
+  )
 
   return (
     <Page>
@@ -260,37 +301,57 @@ function ExpensesPage() {
           aria-label="To"
           onChange={(e) => update({ to: e.target.value || undefined })}
         />
+        {projects.length > 0 && (
+          <ProjectSelect
+            projects={projects}
+            value={search.project ?? ""}
+            onChange={(v) => update({ project: v || undefined })}
+            label="Project"
+            emptyLabel="All projects"
+            className="w-full lg:w-52"
+          />
+        )}
       </form>
-      <ActionsContext.Provider value={actions}>
-        <DataTable
-          table={table}
-          layout={LAYOUT}
-          label="Expenses"
-          empty={
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <ReceiptIcon />
-                </EmptyMedia>
-                <EmptyTitle>{filtered ? "Nothing matches" : "No expenses yet"}</EmptyTitle>
-                <EmptyDescription>
-                  {filtered
-                    ? "Try other filters."
-                    : "Record what you spend; snap the receipt with your phone."}
-                </EmptyDescription>
-              </EmptyHeader>
-              {!filtered && canWrite && (
-                <EmptyContent>
-                  <Button onClick={() => setEditing(null)}>
-                    <PlusIcon />
-                    Record expense
-                  </Button>
-                </EmptyContent>
-              )}
-            </Empty>
-          }
+      <SelectionContext.Provider value={canAssign ? selection : null}>
+        <ActionsContext.Provider value={actions}>
+          <DataTable
+            table={table}
+            layout={LAYOUT}
+            label="Expenses"
+            empty={
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <ReceiptIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>{filtered ? "Nothing matches" : "No expenses yet"}</EmptyTitle>
+                  <EmptyDescription>
+                    {filtered
+                      ? "Try other filters."
+                      : "Record what you spend; snap the receipt with your phone."}
+                  </EmptyDescription>
+                </EmptyHeader>
+                {!filtered && canWrite && (
+                  <EmptyContent>
+                    <Button onClick={() => setEditing(null)}>
+                      <PlusIcon />
+                      Record expense
+                    </Button>
+                  </EmptyContent>
+                )}
+              </Empty>
+            }
+          />
+        </ActionsContext.Provider>
+      </SelectionContext.Provider>
+      {canAssign && (
+        <AssignProjectBar
+          target="expense"
+          ids={[...selection.selected]}
+          projects={projects}
+          onDone={selection.clear}
         />
-      </ActionsContext.Provider>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
         <span>
           {page.total} expense{page.total === 1 ? "" : "s"}
@@ -302,6 +363,8 @@ function ExpensesPage() {
         onOpenChange={(o) => !o && setEditing(undefined)}
         existing={editing ?? null}
         categories={categories}
+        projects={projects}
+        defaultProjectId={search.project}
       />
       <ConfirmDialog
         open={removing !== null}

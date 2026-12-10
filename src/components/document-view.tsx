@@ -25,6 +25,7 @@ import { ConfirmDialog, PaymentDialog, SendDialog, useAction } from "@/component
 import { DETAIL_PATHS, EDIT_PATHS, KIND_PATHS } from "@/components/document-table"
 import { Money } from "@/components/money"
 import { Page, PageHeader } from "@/components/page-header"
+import { ProjectSelect } from "@/components/project-select"
 import { StatusBadge } from "@/components/status-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -39,6 +40,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Separator } from "@/components/ui/separator"
 import {
+  assignProjectFn,
   convertQuoteFn,
   deleteDocumentFn,
   deletePaymentFn,
@@ -58,6 +60,7 @@ import { KIND_LABELS } from "@/lib/status"
 import { TAX_CATEGORY_LABELS } from "@/lib/totals"
 import { formatDateTime } from "@/lib/time"
 import type { DocumentDetail } from "@/server/documents"
+import type { ProjectOption } from "@/server/projects"
 
 type Confirm = "void" | "delete" | "decline" | "unshare" | null
 
@@ -65,10 +68,12 @@ export function DocumentView({
   doc,
   shareUrl,
   mail,
+  projects = [],
 }: {
   doc: DocumentDetail
   shareUrl: string | null
   mail: { to: Array<string>; subject: string; message: string }
+  projects?: Array<ProjectOption>
 }) {
   const business = useBusiness()
   const info = useAppInfo()
@@ -330,6 +335,10 @@ export function DocumentView({
         <DocumentPreview doc={doc} />
 
         <div className="flex min-w-0 flex-col gap-4">
+          {doc.kind !== "credit_note" && (doc.project || projects.length > 0) && (
+            <ProjectCard doc={doc} projects={projects} />
+          )}
+
           {doc.internalNotes && (
             <Card size="sm">
               <CardHeader>
@@ -661,6 +670,59 @@ export function DocumentView({
         }
       />
     </Page>
+  )
+}
+
+/** The document's project: shown, and changeable at any status (it is never printed). */
+function ProjectCard({ doc, projects }: { doc: DocumentDetail; projects: Array<ProjectOption> }) {
+  const business = useBusiness()
+  const canAssign = useCan("projects.write")
+  const { run, busy } = useAction()
+  const current = doc.project?.id ?? ""
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle>Project</CardTitle>
+        <CardDescription>For your books only; not printed.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2 text-sm">
+        {canAssign && projects.length > 0 ? (
+          <ProjectSelect
+            projects={projects}
+            value={current}
+            label={`Project of ${doc.number ?? "this draft"}`}
+            onChange={(projectId) => {
+              if (busy || projectId === current) return
+              const name = projects.find((p) => p.id === projectId)?.name
+              void run(
+                () =>
+                  assignProjectFn({
+                    data: {
+                      business,
+                      target: "document",
+                      ids: [doc.id],
+                      projectId: projectId || null,
+                    },
+                  }),
+                name ? `Put in ${name}` : "Taken out of the project"
+              )
+            }}
+          />
+        ) : (
+          <p>{doc.project?.name ?? "None"}</p>
+        )}
+        {doc.project && (
+          <Link
+            from="/b/$business"
+            to="/b/$business/projects/$id"
+            params={{ id: doc.project.id }}
+            className="underline underline-offset-4"
+          >
+            Open {doc.project.name}
+          </Link>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 

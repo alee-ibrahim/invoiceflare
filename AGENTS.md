@@ -32,6 +32,12 @@ easy to break.
   `refreshInvoice` after anything that changes payments or credits.
 - MIRA rules (rates, periods, deadlines) live in `src/lib/mira.ts` with their sources in
   docs/mira.md. Change both together.
+- **Products and projects** (`src/server/products.ts`, `src/server/projects.ts`): a line keeps
+  its own text and only points at its product (`product_id`, dropped if it is not the
+  business's). A project's figures come from `projectFigures` alone: balance = payments received
+  − expenses (incl. GST), outstanding apart, profit as in Profit and loss. They are shown only
+  with `reports.read`. Credit notes follow their invoice's project. docs/invoice-ninja.md maps
+  an Invoice Ninja import onto these tables.
 
 ## Businesses
 

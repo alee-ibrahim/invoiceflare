@@ -25,6 +25,8 @@ import {
 } from "../src/server/documents"
 import { createExpense } from "../src/server/expenses"
 import { recordPayment } from "../src/server/payments"
+import { backfillProducts } from "../src/server/products"
+import { assignProject, createProject } from "../src/server/projects"
 import { saveRecurring } from "../src/server/recurring"
 import { saveMember } from "../src/server/users"
 
@@ -391,6 +393,11 @@ const PROFILES: Array<Profile> = [
   },
 ]
 
+const PROJECT_NAMES: Record<string, [string, string]> = {
+  palm: ["Resort staff housing roof", "Jetty shade structures"],
+  reef: ["Liveaboard refit", "Dive centre fit-out"],
+}
+
 async function seedBusiness(p: Profile) {
   const bid = await createBusiness(
     db,
@@ -591,6 +598,61 @@ async function seedBusiness(p: Profile) {
       staff
     )
   }
+
+  // The product list, built from the lines above; then two projects with
+  // some of the first two customers' documents and some expenses in them.
+  await backfillProducts(s, OWNER, true)
+  const names = PROJECT_NAMES[p.slug] ?? ["Main project", "Old project"]
+  const projects = [
+    await createProject(
+      s,
+      {
+        name: names[0],
+        customerId: ids[0]!.id,
+        status: "active",
+        budget: 150_000_00,
+        notes: "Phase one: materials and delivery.",
+      },
+      OWNER
+    ),
+    await createProject(
+      s,
+      { name: names[1], customerId: ids[1]!.id, status: "active", budget: null, notes: "" },
+      OWNER
+    ),
+  ]
+  const docs = await db
+    .prepare(
+      `SELECT id, customer_id FROM documents WHERE business_id = ? AND kind IN ('invoice', 'quote')
+       AND customer_id IN (?, ?) ORDER BY issue_date`
+    )
+    .bind(bid, ids[0]!.id, ids[1]!.id)
+    .all<{ id: string; customer_id: string }>()
+  for (const [i, project] of projects.entries()) {
+    const mine = docs.results.filter((d) => d.customer_id === ids[i]!.id).map((d) => d.id)
+    await assignProject(s, "document", mine.slice(-Math.ceil(mine.length * 0.7)), project, OWNER)
+  }
+  const spend = await db
+    .prepare(
+      `SELECT id FROM expenses WHERE business_id = ? AND category IN ('Cost of goods', 'Transport and freight')
+       ORDER BY date`
+    )
+    .bind(bid)
+    .all<{ id: string }>()
+  await assignProject(
+    s,
+    "expense",
+    spend.results.filter((_, i) => i % 3 === 0).map((e) => e.id),
+    projects[0]!,
+    OWNER
+  )
+  await assignProject(
+    s,
+    "expense",
+    spend.results.filter((_, i) => i % 3 === 1).map((e) => e.id),
+    projects[1]!,
+    OWNER
+  )
 
   // Schedules: a retainer invoice, the rent, a subscription.
   const first = ids[0]!

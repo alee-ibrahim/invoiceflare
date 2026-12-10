@@ -24,6 +24,10 @@ import {
   newBusinessSchema,
   paymentSchema,
   periodSchema,
+  productSchema,
+  productsSearchSchema,
+  projectSchema,
+  projectsSearchSchema,
   recurringSchema,
   sendSchema,
   slugSchema,
@@ -84,6 +88,23 @@ import {
 import { runImport } from "@/server/importer"
 import { setting } from "@/server/settings"
 import { deletePayment, listPayments, recordPayment } from "@/server/payments"
+import {
+  backfillProducts,
+  createProduct,
+  deleteProduct,
+  listProducts,
+  productOptions,
+  updateProduct,
+} from "@/server/products"
+import {
+  assignProject,
+  createProject,
+  deleteProject,
+  getProject,
+  listProjects,
+  projectOptions,
+  updateProject,
+} from "@/server/projects"
 import { deleteRecurring, getRecurring, listRecurring, saveRecurring } from "@/server/recurring"
 import {
   arAging,
@@ -381,6 +402,7 @@ export const getDocumentFn = createServerFn({ method: "GET" })
         doc,
         shareUrl: doc.shareToken ? shareUrl(await call.origin(), doc.shareToken) : null,
         mail: { ...defaultMail(business, doc), to: await documentRecipients(call.s, doc) },
+        projects: doc.kind === "credit_note" ? [] : await projectOptions(call.s),
       }
     })
   )
@@ -557,6 +579,137 @@ export const deleteExpenseFn = createServerFn({ method: "POST" })
   .handler(({ context, data }) =>
     secure(context, data.business, "delete", (call) =>
       deleteExpense(call.s, call.env.FILES, data.id, call.by)
+    )
+  )
+
+/* Products */
+
+export const listProductsFn = createServerFn({ method: "GET" })
+  .validator(productsSearchSchema.extend({ business: slugSchema }))
+  .handler(({ context, data }) =>
+    secure(context, data.business, "app.read", (call) => listProducts(call.s, data))
+  )
+
+/** Active products, for the line editor's picker. */
+export const productOptionsFn = createServerFn({ method: "GET" })
+  .validator(biz)
+  .handler(({ context, data }) =>
+    secure(context, data.business, "app.read", (call) => productOptions(call.s))
+  )
+
+/** What the document and schedule editors pick from: customers, products and projects. */
+export const editorOptionsFn = createServerFn({ method: "GET" })
+  .validator(biz)
+  .handler(({ context, data }) =>
+    secure(context, data.business, "app.read", async (call) => {
+      const [customers, products, projects] = await Promise.all([
+        customerOptions(call.s),
+        productOptions(call.s),
+        projectOptions(call.s),
+      ])
+      return { customers, products, projects }
+    })
+  )
+
+export const createProductFn = createServerFn({ method: "POST" })
+  .validator(biz.extend({ product: productSchema }))
+  .handler(({ context, data }) =>
+    secure(context, data.business, "products.write", (call) =>
+      createProduct(call.s, data.product, call.by)
+    )
+  )
+
+export const updateProductFn = createServerFn({ method: "POST" })
+  .validator(byId.extend({ product: productSchema }))
+  .handler(({ context, data }) =>
+    secure(context, data.business, "products.write", (call) =>
+      updateProduct(call.s, data.id, data.product, call.by)
+    )
+  )
+
+export const deleteProductFn = createServerFn({ method: "POST" })
+  .validator(byId)
+  .handler(({ context, data }) =>
+    secure(context, data.business, "delete", (call) => deleteProduct(call.s, data.id, call.by))
+  )
+
+/** Builds the product list from past invoice lines and links them: preview, then commit. */
+export const backfillProductsFn = createServerFn({ method: "POST" })
+  .validator(biz.extend({ commit: z.boolean() }))
+  .handler(({ context, data }) =>
+    secure(context, data.business, "import.run", (call) =>
+      backfillProducts(call.s, call.by, data.commit)
+    )
+  )
+
+/* Projects (money figures only for those who may read reports) */
+
+export const listProjectsFn = createServerFn({ method: "GET" })
+  .validator(projectsSearchSchema.extend({ business: slugSchema }))
+  .handler(({ context, data }) =>
+    secure(context, data.business, "app.read", (call) =>
+      listProjects(call.s, data, can(call.actor.role, "reports.read"))
+    )
+  )
+
+export const projectOptionsFn = createServerFn({ method: "GET" })
+  .validator(biz)
+  .handler(({ context, data }) =>
+    secure(context, data.business, "app.read", (call) => projectOptions(call.s))
+  )
+
+export const getProjectFn = createServerFn({ method: "GET" })
+  .validator(
+    byId
+      .extend({ from: dateSchema.optional(), to: dateSchema.optional() })
+      .refine((d) => !d.from || !d.to || d.from <= d.to, "The range ends before it starts.")
+  )
+  .handler(({ context, data }) =>
+    secure(context, data.business, "app.read", async (call) => ({
+      project: await getProject(
+        call.s,
+        data.id,
+        { from: data.from, to: data.to },
+        can(call.actor.role, "reports.read")
+      ),
+      customers: await customerOptions(call.s),
+    }))
+  )
+
+export const createProjectFn = createServerFn({ method: "POST" })
+  .validator(biz.extend({ project: projectSchema }))
+  .handler(({ context, data }) =>
+    secure(context, data.business, "projects.write", (call) =>
+      createProject(call.s, data.project, call.by)
+    )
+  )
+
+export const updateProjectFn = createServerFn({ method: "POST" })
+  .validator(byId.extend({ project: projectSchema }))
+  .handler(({ context, data }) =>
+    secure(context, data.business, "projects.write", (call) =>
+      updateProject(call.s, data.id, data.project, call.by)
+    )
+  )
+
+export const deleteProjectFn = createServerFn({ method: "POST" })
+  .validator(byId)
+  .handler(({ context, data }) =>
+    secure(context, data.business, "delete", (call) => deleteProject(call.s, data.id, call.by))
+  )
+
+/** Puts invoices and quotes, or expenses, in a project (or, with null, takes them out). */
+export const assignProjectFn = createServerFn({ method: "POST" })
+  .validator(
+    biz.extend({
+      target: z.enum(["document", "expense"]),
+      ids: z.array(idSchema).min(1).max(500),
+      projectId: idSchema.nullable(),
+    })
+  )
+  .handler(({ context, data }) =>
+    secure(context, data.business, "projects.write", (call) =>
+      assignProject(call.s, data.target, data.ids, data.projectId, call.by)
     )
   )
 

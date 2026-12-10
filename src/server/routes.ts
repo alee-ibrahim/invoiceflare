@@ -7,7 +7,7 @@ import type { Permission } from "@/lib/roles"
 import { can } from "@/lib/roles"
 import { SECTOR_FORMS, isPeriodId } from "@/lib/mira"
 import { isValidDate } from "@/lib/dates"
-import { toXlsx } from "@/lib/sheets"
+import { toCsv, toXlsx } from "@/lib/sheets"
 import { getBusiness, setLogo } from "./business"
 import { customerStatement } from "./customers"
 import { getDocument, getDocumentRow } from "./documents"
@@ -20,6 +20,8 @@ import {
 } from "./attachments"
 import { inputTaxStatement, outputTaxStatement, returnSummary } from "./mira-statements"
 import { statementPdf } from "./pdf"
+import { projectLedger, projectSheets } from "./project-export"
+import { getProject } from "./projects"
 import { gstReturn } from "./reports"
 import type { AppEnv } from "./send"
 import { pdfAssets, pdfFilename, renderDocumentPdf } from "./send"
@@ -217,6 +219,38 @@ export async function handleConsoleRoute(
         await setLogo(s, env.FILES, null, actor.email)
         return Response.json({ ok: true })
       }
+    }
+
+    m = new RegExp(`^/_export/project/${ID}\\.(xlsx|csv)$`).exec(path)
+    if (m && get) {
+      need(actor, "reports.read")
+      const range = {
+        from: url.searchParams.get("from") || undefined,
+        to: url.searchParams.get("to") || undefined,
+      }
+      if (
+        (range.from && !isValidDate(range.from)) ||
+        (range.to && !isValidDate(range.to)) ||
+        (range.from && range.to && range.from > range.to)
+      )
+        throw invalid("Pick a valid date range.")
+      const project = await getProject(s, m[1]!, range, true)
+      const business = await getBusiness(s)
+      const name = `project-${project.name}-${range.to ?? "all"}`
+      if (m[2] === "csv") {
+        return fileResponse(
+          toCsv(projectLedger(project)),
+          "text/csv; charset=utf-8",
+          `${name}.csv`,
+          true
+        )
+      }
+      return fileResponse(
+        toXlsx(projectSheets(project, business.name, range)),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        `${name}.xlsx`,
+        true
+      )
     }
 
     m =

@@ -6,6 +6,7 @@ import { auditStatement } from "./audit"
 import { likePattern, newId, now, pageOf } from "./db"
 import type { Page, Scope } from "./db"
 import { invalid, notFound } from "./errors"
+import { checkProject } from "./projects"
 
 export interface Expense {
   id: string
@@ -30,6 +31,8 @@ export interface Expense {
   receiptId: string | null
   attachmentCount: number
   recurringId: string | null
+  projectId: string | null
+  projectName: string | null
   createdBy: string
   createdAt: number
 }
@@ -58,6 +61,8 @@ interface ExpenseRow {
   receipt_id?: string | null
   attachment_count?: number
   recurring_id: string | null
+  project_id: string | null
+  project_name?: string | null
   created_by: string
   created_at: number
 }
@@ -84,6 +89,8 @@ const toExpense = (r: ExpenseRow): Expense => ({
   receiptId: r.receipt_id ?? null,
   attachmentCount: r.attachment_count ?? 0,
   recurringId: r.recurring_id,
+  projectId: r.project_id,
+  projectName: r.project_name ?? null,
   createdBy: r.created_by,
   createdAt: r.created_at,
 })
@@ -93,7 +100,8 @@ const EXPENSE_SELECT = `SELECT e.*,
   (SELECT a.id FROM attachments a WHERE a.business_id = e.business_id AND a.entity_type = 'expense'
     AND a.entity_id = e.id ORDER BY a.uploaded_at, a.id LIMIT 1) AS receipt_id,
   (SELECT COUNT(*) FROM attachments a WHERE a.business_id = e.business_id AND a.entity_type = 'expense'
-    AND a.entity_id = e.id) AS attachment_count
+    AND a.entity_id = e.id) AS attachment_count,
+  (SELECT p.name FROM projects p WHERE p.id = e.project_id) AS project_name
   FROM expenses e`
 
 export interface ExpensePage extends Page<Expense> {
@@ -127,6 +135,10 @@ export async function listExpenses(
   if (search.to) {
     where.push("date <= ?")
     args.push(search.to)
+  }
+  if (search.project) {
+    where.push("project_id = ?")
+    args.push(search.project)
   }
   const clause = where.length ? `WHERE ${where.join(" AND ")}` : ""
   const [count, rows] = await db.batch([
@@ -191,6 +203,7 @@ export async function createExpense(
 ): Promise<string> {
   const db = s.db
   check(input)
+  const projectId = await checkProject(s, input.projectId)
   const id = newId()
   const t = now()
   await db.batch([
@@ -198,8 +211,8 @@ export async function createExpense(
       .prepare(
         `INSERT INTO expenses (id, business_id, date, vendor, vendor_tin, bill_number, category, description,
           currency, exchange_rate, amount, gst, amount_mvr, gst_mvr, gst_claimable, payment_method,
-          recurring_id, created_by, created_at, updated_at, gst_rate, expenditure)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          recurring_id, created_by, created_at, updated_at, gst_rate, expenditure, project_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
@@ -223,7 +236,8 @@ export async function createExpense(
         t,
         t,
         input.gstRate ?? 800,
-        input.expenditure ?? "revenue"
+        input.expenditure ?? "revenue",
+        projectId
       ),
     auditStatement(s, {
       actor: by,
@@ -245,12 +259,15 @@ export async function updateExpense(
   const db = s.db
   check(input)
   const before = await getExpenseRow(s, id)
+  const projectId =
+    input.projectId === undefined ? before.project_id : await checkProject(s, input.projectId)
   await db.batch([
     db
       .prepare(
         `UPDATE expenses SET date = ?, vendor = ?, vendor_tin = ?, bill_number = ?, category = ?,
           description = ?, currency = ?, exchange_rate = ?, amount = ?, gst = ?, amount_mvr = ?,
-          gst_mvr = ?, gst_claimable = ?, payment_method = ?, gst_rate = ?, expenditure = ?, updated_at = ?
+          gst_mvr = ?, gst_claimable = ?, payment_method = ?, gst_rate = ?, expenditure = ?,
+          project_id = ?, updated_at = ?
          WHERE id = ?`
       )
       .bind(
@@ -270,6 +287,7 @@ export async function updateExpense(
         input.paymentMethod,
         input.gstRate ?? 800,
         input.expenditure ?? "revenue",
+        projectId,
         now(),
         id
       ),

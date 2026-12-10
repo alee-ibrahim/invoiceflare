@@ -109,6 +109,8 @@ const RESTORE_ORDER = [
   "business_domains",
   "customers",
   "customer_contacts",
+  "products",
+  "projects",
   "recurring",
   "documents",
   "document_lines",

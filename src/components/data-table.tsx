@@ -30,9 +30,19 @@ export interface ColumnLayout {
    * with any `badge`s and the `actions` corner on its right; `subtitle` on the
    * left of the second over a small muted `meta` line, and the `amount`s on the
    * right. A labelled `field` gets a row of its own below (avoid: it makes cards
-   * tall); `hidden` stays off the card. Default: `field`.
+   * tall); `hidden` stays off the card; `select` (a tick box) goes before the
+   * title. Default: `field`.
    */
-  card?: "title" | "badge" | "subtitle" | "meta" | "amount" | "actions" | "field" | "hidden"
+  card?:
+    | "title"
+    | "badge"
+    | "subtitle"
+    | "meta"
+    | "amount"
+    | "actions"
+    | "select"
+    | "field"
+    | "hidden"
   /** A short label before the value on a card ("Due", "Balance"). */
   cardLabel?: string
   /**
@@ -102,7 +112,10 @@ export function DataTable<TFeatures extends TableFeatures, TData extends RowData
                     className={cn(
                       "px-3",
                       // Text truncates with an ellipsis; a cell of controls must never be cut.
-                      layout[cell.column.id]?.card === "actions" ? "overflow-visible" : "truncate",
+                      layout[cell.column.id]?.card === "actions" ||
+                        layout[cell.column.id]?.card === "select"
+                        ? "overflow-visible"
+                        : "truncate",
                       layout[cell.column.id]?.className
                     )}
                   >
@@ -132,6 +145,7 @@ export function DataTable<TFeatures extends TableFeatures, TData extends RowData
           const of = (slot: Slot) =>
             cells.filter((c) => (layout[c.column.id]?.card ?? "field") === slot)
           const [title] = of("title")
+          const [select] = of("select")
           const [actions] = of("actions")
           const badges = of("badge")
           const [subtitle] = of("subtitle")
@@ -156,8 +170,13 @@ export function DataTable<TFeatures extends TableFeatures, TData extends RowData
             <li key={row.id} className="min-w-0">
               <Card size="sm" className="gap-1">
                 <CardContent className="flex flex-col gap-1">
-                  {(title || actions || badges.length > 0) && (
+                  {(title || actions || select || badges.length > 0) && (
                     <div className="flex min-h-6 min-w-0 items-center gap-2">
+                      {select && (
+                        <div className="flex shrink-0 items-center pr-1">
+                          <FlexRender cell={select} />
+                        </div>
+                      )}
                       <div className="min-w-0 flex-1 truncate font-medium">
                         {title && <FlexRender cell={title} />}
                       </div>
