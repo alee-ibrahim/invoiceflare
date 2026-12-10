@@ -7,12 +7,24 @@ import { auditStatement } from "./audit"
 import type { Scope } from "./db"
 import { newId, now } from "./db"
 import { AppError, notFound } from "./errors"
+import { openSecret, sealSecret } from "./secrets"
 
 export interface BankAccount {
   bank: string
   accountName: string
   accountNumber: string
   currency: "MVR" | "USD"
+}
+
+export type EmailProvider = "none" | "cloudflare" | "resend" | "smtp"
+
+export interface SmtpSettings {
+  host: string
+  port: number
+  /** "tls": TLS from the start (port 465); "starttls": upgraded after EHLO (port 587). */
+  security: "tls" | "starttls"
+  username: string
+  hasPassword: boolean
 }
 
 export interface Business {
@@ -46,10 +58,12 @@ export interface Business {
   footerNote: string
   usdRate: number
   timeZone: string
-  emailProvider: "none" | "cloudflare" | "resend"
+  emailProvider: EmailProvider
   emailFromName: string
   emailFromAddress: string
   emailReplyTo: string
+  /** The business's own SMTP account, for emailProvider "smtp". The password never leaves the server. */
+  smtp: SmtpSettings
   remindersEnabled: boolean
   taxableActivityNumber: string
   reminderDays: Array<number>
@@ -86,7 +100,14 @@ interface BusinessRow {
   footer_note: string
   usd_rate: number
   time_zone: string
-  email_provider: Business["emailProvider"]
+  email_provider: "none" | "cloudflare" | "resend"
+  /** Migration 0010: the provider when set ('' on rows from before it). */
+  email_method: EmailProvider | ""
+  smtp_host: string
+  smtp_port: number
+  smtp_security: SmtpSettings["security"]
+  smtp_username: string
+  smtp_password: string
   email_from_name: string
   email_from_address: string
   email_reply_to: string
@@ -147,10 +168,17 @@ const toBusiness = (r: BusinessRow): Business => ({
   footerNote: r.footer_note,
   usdRate: r.usd_rate,
   timeZone: r.time_zone,
-  emailProvider: r.email_provider,
+  emailProvider: r.email_method || r.email_provider,
   emailFromName: r.email_from_name,
   emailFromAddress: r.email_from_address,
   emailReplyTo: r.email_reply_to,
+  smtp: {
+    host: r.smtp_host,
+    port: r.smtp_port,
+    security: r.smtp_security,
+    username: r.smtp_username,
+    hasPassword: r.smtp_password !== "",
+  },
   remindersEnabled: r.reminders_enabled === 1,
   taxableActivityNumber: r.taxable_activity_number,
   reminderDays: parseReminderDays(r.reminder_days),
@@ -294,7 +322,25 @@ export async function setBusinessArchived(
   ])
 }
 
-export async function saveBusiness(s: Scope, input: BusinessInput, by: string): Promise<Business> {
+/**
+ * Saves the settings. A new SMTP password (input.smtpPassword) is encrypted
+ * with the EMAIL_SECRETS_KEY secret; left empty, the stored one is kept.
+ */
+export async function saveBusiness(
+  s: Scope,
+  input: BusinessInput,
+  by: string,
+  secretsKey = ""
+): Promise<Business> {
+  const newPassword = input.smtpPassword ?? ""
+  if (newPassword && !secretsKey.trim()) {
+    throw new AppError(
+      400,
+      "EMAIL_NOT_CONFIGURED",
+      "Set the EMAIL_SECRETS_KEY secret on the Worker before saving an SMTP password."
+    )
+  }
+  const sealed = newPassword ? await sealSecret(secretsKey, s.bid, newPassword) : null
   await s.db.batch([
     s.db
       .prepare(
@@ -303,7 +349,9 @@ export async function saveBusiness(s: Scope, input: BusinessInput, by: string): 
           bank_accounts = ?, invoice_prefix = ?, invoice_next = ?, quote_prefix = ?,
           quote_next = ?, credit_prefix = ?, credit_next = ?, number_padding = ?,
           payment_terms_days = ?, quote_validity_days = ?, invoice_terms = ?, quote_terms = ?,
-          footer_note = ?, usd_rate = ?, time_zone = ?, email_provider = ?, email_from_name = ?,
+          footer_note = ?, usd_rate = ?, time_zone = ?, email_provider = ?, email_method = ?,
+          smtp_host = ?, smtp_port = ?, smtp_security = ?, smtp_username = ?,
+          smtp_password = COALESCE(?, smtp_password), email_from_name = ?,
           email_from_address = ?, email_reply_to = ?, reminders_enabled = ?, reminder_days = ?,
           taxable_activity_number = ?,
           updated_at = ?, updated_by = ?
@@ -335,7 +383,13 @@ export async function saveBusiness(s: Scope, input: BusinessInput, by: string): 
         input.footerNote,
         input.usdRate,
         input.timeZone,
+        input.emailProvider === "smtp" ? "none" : input.emailProvider,
         input.emailProvider,
+        input.smtpHost,
+        input.smtpPort,
+        input.smtpSecurity,
+        input.smtpUsername,
+        sealed,
         input.emailFromName,
         input.emailFromAddress,
         input.emailReplyTo,
@@ -355,6 +409,16 @@ export async function saveBusiness(s: Scope, input: BusinessInput, by: string): 
     }),
   ])
   return getBusiness(s)
+}
+
+/** The business's SMTP password, decrypted, or "" when none is stored. */
+export async function smtpPassword(s: Scope, secretsKey: string): Promise<string> {
+  const row = await s.db
+    .prepare("SELECT smtp_password FROM businesses WHERE id = ?")
+    .bind(s.bid)
+    .first<{ smtp_password: string }>()
+  if (!row?.smtp_password) return ""
+  return openSecret(secretsKey, s.bid, row.smtp_password)
 }
 
 /** Each business's files live under its own prefix in R2. */

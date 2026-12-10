@@ -86,8 +86,11 @@ easy to break.
 - The daily cron backs the database up to R2 (`src/server/backup.ts`) before it does anything
   else; `scripts/restore.ts` turns a backup back into SQL. A new table needs a place in
   `RESTORE_ORDER`.
-- Email goes through `src/server/email.ts` (Cloudflare Email Service binding or Resend) and
-  every attempt is written to `email_log`.
+- Email goes through `src/server/email.ts` (Cloudflare Email Service binding with Resend as
+  fallback, Resend, or the business's own SMTP account via `src/server/smtp.ts`) and every
+  attempt is written to `email_log`. The provider is `businesses.email_method` when set
+  (migration 0010; `email_provider` keeps its old CHECK). SMTP passwords are stored only
+  encrypted (`src/server/secrets.ts`, EMAIL_SECRETS_KEY) and never returned to the browser.
 
 ## UI rules
 

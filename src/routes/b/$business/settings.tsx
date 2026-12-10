@@ -59,6 +59,11 @@ function SettingsPage() {
     usdRate: formatFx(business.usdRate),
     timeZone: business.timeZone,
     emailProvider: business.emailProvider,
+    smtpHost: business.smtp.host,
+    smtpPort: String(business.smtp.port),
+    smtpSecurity: business.smtp.security,
+    smtpUsername: business.smtp.username,
+    smtpPassword: "",
     emailFromName: business.emailFromName,
     emailFromAddress: business.emailFromAddress,
     emailReplyTo: business.emailReplyTo,
@@ -89,6 +94,8 @@ function SettingsPage() {
       usdRate: parseFx(form.usdRate) ?? 0,
       emailFromAddress: form.emailFromAddress.trim().toLowerCase(),
       emailReplyTo: form.emailReplyTo.trim().toLowerCase(),
+      smtpPort: Number(form.smtpPort),
+      smtpPassword: form.smtpPassword || undefined,
       bankAccounts: banks.map(({ key: _k, ...b }) => b),
     })
     if (!parsed.success) {
@@ -103,6 +110,7 @@ function SettingsPage() {
     try {
       await saveBusinessFn({ data: { business: slug, settings: parsed.data } })
       toast.success("Settings saved")
+      set("smtpPassword", "")
       await router.invalidate()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not save.")
@@ -596,7 +604,7 @@ function SettingsPage() {
                 className="w-full"
                 value={form.emailProvider}
                 onChange={(e) =>
-                  set("emailProvider", e.target.value as "none" | "cloudflare" | "resend")
+                  set("emailProvider", e.target.value as BusinessInput["emailProvider"])
                 }
               >
                 <NativeSelectOption value="cloudflare">
@@ -605,15 +613,82 @@ function SettingsPage() {
                 <NativeSelectOption value="resend">
                   Resend (RESEND_API_KEY secret)
                 </NativeSelectOption>
+                <NativeSelectOption value="smtp">
+                  Your own mail account (SMTP, e.g. Gmail app password)
+                </NativeSelectOption>
                 <NativeSelectOption value="none">
                   None: share links and PDFs only
                 </NativeSelectOption>
               </NativeSelect>
               <FieldDescription>
-                The From address must be on a domain you have onboarded with the provider (SPF and
-                DKIM). See the README.
+                {form.emailProvider === "smtp"
+                  ? "Sent through your own mail account; the From address must be that account (or one of its aliases)."
+                  : "The From address must be on a domain you have onboarded with the provider (SPF and DKIM). See the README."}
               </FieldDescription>
             </Field>
+            {form.emailProvider === "smtp" && (
+              <>
+                <Field data-invalid={Boolean(errors.smtpHost) || undefined}>
+                  <FieldLabel htmlFor="s-smtphost">SMTP server</FieldLabel>
+                  <Input
+                    id="s-smtphost"
+                    value={form.smtpHost}
+                    onChange={(e) => set("smtpHost", e.target.value)}
+                    placeholder="smtp.gmail.com"
+                    autoComplete="off"
+                  />
+                  {err("smtpHost")}
+                </Field>
+                <div className="grid grid-cols-2 gap-4">
+                  <Field data-invalid={Boolean(errors.smtpPort) || undefined}>
+                    <FieldLabel htmlFor="s-smtpport">Port</FieldLabel>
+                    <Input
+                      id="s-smtpport"
+                      inputMode="numeric"
+                      value={form.smtpPort}
+                      onChange={(e) => set("smtpPort", e.target.value)}
+                    />
+                    {err("smtpPort")}
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="s-smtpsec">Security</FieldLabel>
+                    <NativeSelect
+                      id="s-smtpsec"
+                      className="w-full"
+                      value={form.smtpSecurity}
+                      onChange={(e) => set("smtpSecurity", e.target.value as "tls" | "starttls")}
+                    >
+                      <NativeSelectOption value="tls">TLS (465)</NativeSelectOption>
+                      <NativeSelectOption value="starttls">STARTTLS (587)</NativeSelectOption>
+                    </NativeSelect>
+                  </Field>
+                </div>
+                <Field>
+                  <FieldLabel htmlFor="s-smtpuser">Username</FieldLabel>
+                  <Input
+                    id="s-smtpuser"
+                    value={form.smtpUsername}
+                    onChange={(e) => set("smtpUsername", e.target.value)}
+                    placeholder="you@gmail.com"
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="s-smtppass">Password</FieldLabel>
+                  <Input
+                    id="s-smtppass"
+                    type="password"
+                    value={form.smtpPassword}
+                    onChange={(e) => set("smtpPassword", e.target.value)}
+                    placeholder={business.smtp.hasPassword ? "Saved: leave empty to keep" : ""}
+                    autoComplete="new-password"
+                  />
+                  <FieldDescription>
+                    For Gmail, an app password. Stored encrypted; never shown again.
+                  </FieldDescription>
+                </Field>
+              </>
+            )}
             <Field>
               <FieldLabel htmlFor="s-fromname">From name</FieldLabel>
               <Input

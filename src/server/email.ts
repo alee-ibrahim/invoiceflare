@@ -4,7 +4,11 @@
  *   cloudflare  Cloudflare Email Service, through the Worker's EMAIL binding
  *               (send_email in wrangler.jsonc). The From address must be on a
  *               domain onboarded under Email Service → Email Sending.
+ *               If it fails and RESEND_API_KEY is set, Resend is tried.
  *   resend      Resend's HTTP API, with the RESEND_API_KEY secret.
+ *   smtp        The business's own SMTP account (Gmail with an app password,
+ *               say), from the Worker over TCP (src/server/smtp.ts). The
+ *               password is stored encrypted (src/server/secrets.ts).
  *   none        No email: documents are shared by link (and PDF download) only.
  *
  * Every attempt, sent or failed, is written to email_log.
@@ -12,8 +16,11 @@
 import { auditStatement } from "./audit"
 import type { Business } from "./business"
 import { newId, now } from "./db"
+import { smtpPassword } from "./business"
 import { AppError } from "./errors"
 import { escapeHtml } from "./html"
+import { smtpSend } from "./smtp"
+import type { SmtpConnect } from "./smtp"
 
 export interface Attachment {
   filename: string
@@ -52,6 +59,10 @@ interface SendEmailBinding {
 export interface EmailEnv {
   EMAIL?: unknown
   RESEND_API_KEY?: string
+  /** Encrypts businesses' SMTP passwords in D1 (src/server/secrets.ts). */
+  EMAIL_SECRETS_KEY?: string
+  /** Tests only: stands in for cloudflare:sockets. */
+  SMTP_CONNECT?: SmtpConnect
 }
 
 export interface MailContext {
@@ -77,6 +88,14 @@ export function emailProblem(env: EmailEnv, business: Business): string | null {
   }
   if (business.emailProvider === "resend" && !env.RESEND_API_KEY?.trim()) {
     return "The RESEND_API_KEY secret is not set on the Worker."
+  }
+  if (business.emailProvider === "smtp") {
+    const { smtp } = business
+    if (!smtp.host || !smtp.username) return "Set the SMTP server and username in Settings."
+    if (!smtp.hasPassword) return "Set the SMTP password in Settings."
+    if (!env.EMAIL_SECRETS_KEY?.trim()) {
+      return "The EMAIL_SECRETS_KEY secret is not set on the Worker."
+    }
   }
   return null
 }
@@ -137,6 +156,36 @@ async function viaResend(apiKey: string, business: Business, mail: OutgoingMail)
   return body.id ?? ""
 }
 
+function describe(e: unknown): string {
+  const code = (e as { code?: unknown } | null)?.code
+  return `${typeof code === "string" ? `${code}: ` : ""}${e instanceof Error ? e.message : String(e)}`
+}
+
+async function viaSmtp(ctx: MailContext, mail: OutgoingMail): Promise<string> {
+  const { business } = ctx
+  const password = await smtpPassword({ db: ctx.db, bid: ctx.bid }, ctx.env.EMAIL_SECRETS_KEY ?? "")
+  return smtpSend(
+    {
+      host: business.smtp.host,
+      port: business.smtp.port,
+      security: business.smtp.security,
+      username: business.smtp.username,
+      password,
+    },
+    {
+      to: mail.to,
+      cc: mail.cc,
+      subject: mail.subject,
+      text: mail.text,
+      html: mail.html,
+      attachments: mail.attachments,
+      from: { email: business.emailFromAddress, name: business.emailFromName },
+      replyTo: business.emailReplyTo,
+    },
+    ctx.env.SMTP_CONNECT
+  )
+}
+
 /** Sends, logs the attempt, and throws a readable error if it failed. */
 export async function sendMail(ctx: MailContext, mail: OutgoingMail): Promise<void> {
   const problem = emailProblem(ctx.env, ctx.business)
@@ -147,18 +196,31 @@ export async function sendMail(ctx: MailContext, mail: OutgoingMail): Promise<vo
 
   let messageId: string | null = null
   let error: string | null = null
+  let provider: string = ctx.business.emailProvider
+  const resendKey = ctx.env.RESEND_API_KEY?.trim() ?? ""
   try {
-    messageId =
-      ctx.business.emailProvider === "cloudflare"
-        ? await viaCloudflare(ctx.env.EMAIL as SendEmailBinding, ctx.business, mail)
-        : await viaResend(ctx.env.RESEND_API_KEY!.trim(), ctx.business, mail)
+    if (ctx.business.emailProvider === "cloudflare") {
+      try {
+        messageId = await viaCloudflare(ctx.env.EMAIL as SendEmailBinding, ctx.business, mail)
+      } catch (e) {
+        // Resend, when it is set up, is the fallback for Email Service.
+        if (!resendKey) throw e
+        provider = "resend (fallback)"
+        try {
+          messageId = await viaResend(resendKey, ctx.business, mail)
+        } catch (fallback) {
+          throw new Error(`${describe(e)}; Resend fallback: ${describe(fallback)}`, {
+            cause: fallback,
+          })
+        }
+      }
+    } else if (ctx.business.emailProvider === "smtp") {
+      messageId = await viaSmtp(ctx, mail)
+    } else {
+      messageId = await viaResend(resendKey, ctx.business, mail)
+    }
   } catch (e) {
-    const code = (e as { code?: unknown }).code
-    error =
-      `${typeof code === "string" ? `${code}: ` : ""}${e instanceof Error ? e.message : String(e)}`.slice(
-        0,
-        500
-      )
+    error = describe(e).slice(0, 500)
   }
 
   const id = newId()
@@ -179,7 +241,7 @@ export async function sendMail(ctx: MailContext, mail: OutgoingMail): Promise<vo
         mail.to.join(", "),
         mail.cc.join(", "),
         mail.subject,
-        ctx.business.emailProvider,
+        provider,
         error ? "failed" : "sent",
         error,
         messageId,

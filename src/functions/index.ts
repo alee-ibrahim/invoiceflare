@@ -901,7 +901,7 @@ export const saveBusinessFn = createServerFn({ method: "POST" })
   .validator(biz.extend({ settings: businessSchema }))
   .handler(({ context, data }) =>
     secure(context, data.business, "settings.write", async (call) => {
-      await saveBusiness(call.s, data.settings, call.by)
+      await saveBusiness(call.s, data.settings, call.by, call.env.EMAIL_SECRETS_KEY ?? "")
     })
   )
 

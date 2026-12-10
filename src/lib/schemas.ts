@@ -339,7 +339,20 @@ export const businessSchema = z.object({
   footerNote: text(500).default(""),
   usdRate: fxSchema,
   timeZone: text(64).default("Indian/Maldives"),
-  emailProvider: z.enum(["none", "cloudflare", "resend"]).default("none"),
+  emailProvider: z.enum(["none", "cloudflare", "resend", "smtp"]).default("none"),
+  /** The business's own SMTP account (emailProvider "smtp"), e.g. Gmail with an app password. */
+  smtpHost: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(253)
+    .regex(/^$|^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/, "A hostname.")
+    .default(""),
+  smtpPort: z.number().int().min(1).max(65535).default(465),
+  smtpSecurity: z.enum(["tls", "starttls"]).default("tls"),
+  smtpUsername: text(254).default(""),
+  /** A new password; empty or missing keeps the stored one. Write-only. */
+  smtpPassword: z.string().max(200).optional(),
   emailFromName: text(120).default(""),
   emailFromAddress: z.union([z.literal(""), emailSchema]).default(""),
   emailReplyTo: z.union([z.literal(""), emailSchema]).default(""),
