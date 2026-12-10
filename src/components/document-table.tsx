@@ -6,6 +6,7 @@ import * as React from "react"
 import { DataTable } from "@/components/data-table"
 import type { ColumnLayout } from "@/components/data-table"
 import { Money } from "@/components/money"
+import { SelectAllHeader, SelectCell } from "@/components/project-select"
 import { StatusBadge } from "@/components/status-badge"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { formatDay } from "@/lib/dates"
@@ -47,8 +48,22 @@ export function DocumentLink({ doc }: { doc: Pick<DocumentSummary, "id" | "kind"
   )
 }
 
-function columnsFor(kind: DocumentKind, compact: boolean) {
+function columnsFor(kind: DocumentKind, compact: boolean, selectable: boolean) {
   return helper.columns([
+    ...(selectable
+      ? [
+          helper.display({
+            id: "select",
+            header: () => <SelectAllHeader />,
+            cell: (info) => (
+              <SelectCell
+                id={info.row.original.id}
+                label={info.row.original.number ?? `draft for ${info.row.original.customerName}`}
+              />
+            ),
+          }),
+        ]
+      : []),
     helper.accessor("number", {
       header: KIND_LABELS[kind].one,
       cell: (info) => <DocumentLink doc={info.row.original} />,
@@ -120,6 +135,7 @@ const BALANCE_TONES: Partial<Record<string, string>> = {
 }
 
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
+  select: { card: "select", className: "w-10" },
   number: { card: "title", className: "w-36" },
   status: { card: "badge", className: "w-28" },
   customerName: { card: "subtitle" },
@@ -139,14 +155,20 @@ export function DocumentTable({
   kind,
   rows,
   compact = false,
+  selectable = false,
   empty,
 }: {
   kind: DocumentKind
   rows: Array<DocumentSummary>
   compact?: boolean
+  /** A tick box on each row, read through SelectionContext. */
+  selectable?: boolean
   empty?: React.ReactNode
 }) {
-  const columns = React.useMemo(() => columnsFor(kind, compact), [kind, compact])
+  const columns = React.useMemo(
+    () => columnsFor(kind, compact, selectable),
+    [kind, compact, selectable]
+  )
   const table = useTable({ features, columns, data: rows, getRowId: (d) => d.id })
   return (
     <DataTable

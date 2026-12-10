@@ -74,6 +74,8 @@ export const lineSchema = z.object({
   rate: moneySchema,
   taxCategory: z.enum(TAX_CATEGORIES).default("standard"),
   taxRate: rateBpSchema.default(800),
+  /** The product the line was filled from, if any (src/server/products.ts). */
+  productId: idSchema.nullable().optional(),
 })
 export type LineInputData = z.infer<typeof lineSchema>
 
@@ -93,6 +95,8 @@ export const documentSchema = z.object({
   terms: text(4000).default(""),
   /** Credit notes only: the invoice being credited. */
   creditedInvoiceId: idSchema.nullable().default(null),
+  /** Invoices and quotes: the project it belongs to. Left as it is when absent. */
+  projectId: idSchema.nullable().optional(),
 })
 export type DocumentInput = z.infer<typeof documentSchema>
 
@@ -113,6 +117,7 @@ export const documentsSearchSchema = z.object({
     .optional()
     .catch(undefined),
   customer: idSchema.optional().catch(undefined),
+  project: idSchema.optional().catch(undefined),
   page: z.number().int().min(1).max(100_000).default(1).catch(1),
 })
 export type DocumentsSearch = z.infer<typeof documentsSearchSchema>
@@ -182,6 +187,8 @@ export const expenseSchema = z.object({
   /** Input Tax Statement: revenue or capital expenditure; default revenue. */
   expenditure: z.enum(["revenue", "capital"]).optional(),
   paymentMethod: z.enum(PAYMENT_METHODS).default("bank_transfer"),
+  /** The project it was spent on. Left as it is when absent. */
+  projectId: idSchema.nullable().optional(),
 })
 export type ExpenseInput = z.infer<typeof expenseSchema>
 
@@ -190,6 +197,7 @@ export const expensesSearchSchema = z.object({
   category: z.string().trim().max(80).optional().catch(undefined),
   from: dateSchema.optional().catch(undefined),
   to: dateSchema.optional().catch(undefined),
+  project: idSchema.optional().catch(undefined),
   page: z.number().int().min(1).max(100_000).default(1).catch(1),
 })
 export type ExpensesSearch = z.infer<typeof expensesSearchSchema>
@@ -207,6 +215,7 @@ export const recurringDocumentTemplate = z.object({
   reference: text(120).default(""),
   /** Invoices: due this many days after issue. Quotes: valid this many days. */
   days: z.number().int().min(0).max(365).default(30),
+  projectId: idSchema.nullable().optional(),
 })
 export type RecurringDocumentTemplate = z.infer<typeof recurringDocumentTemplate>
 
@@ -243,6 +252,55 @@ export const recurringSchema = z.discriminatedUnion("kind", [
   }),
 ])
 export type RecurringInput = z.infer<typeof recurringSchema>
+
+/* Products and projects */
+
+export const productSchema = z.object({
+  name: text(200).min(1, "Name the product."),
+  unit: text(30).default(""),
+  code: text(60).default(""),
+  notes: text(2000).default(""),
+  /** Minor units, excluding GST. */
+  rate: moneySchema.refine((v) => v >= 0, "The rate can't be negative."),
+  taxCategory: z.enum(TAX_CATEGORIES).default("standard"),
+  taxRate: rateBpSchema.default(800),
+  active: z.boolean().default(true),
+})
+export type ProductInput = z.infer<typeof productSchema>
+
+export const productsSearchSchema = z.object({
+  q: z.string().trim().max(200).optional().catch(undefined),
+  /** Inactive products are hidden unless asked for. */
+  all: z.boolean().optional().catch(undefined),
+  page: z.number().int().min(1).max(100_000).default(1).catch(1),
+})
+export type ProductsSearch = z.infer<typeof productsSearchSchema>
+
+export const PROJECT_STATUSES = ["active", "closed"] as const
+
+export const projectSchema = z.object({
+  name: text(200).min(1, "Name the project."),
+  customerId: idSchema.nullable().default(null),
+  status: z.enum(PROJECT_STATUSES).default("active"),
+  /** MVR minor units. */
+  budget: moneySchema
+    .refine((v) => v >= 0, "The budget can't be negative.")
+    .nullable()
+    .default(null),
+  notes: text(4000).default(""),
+})
+export type ProjectInput = z.infer<typeof projectSchema>
+
+export const projectsSearchSchema = z.object({
+  q: z.string().trim().max(200).optional().catch(undefined),
+  status: z
+    .enum([...PROJECT_STATUSES, "all"])
+    .optional()
+    .catch(undefined),
+  from: dateSchema.optional().catch(undefined),
+  to: dateSchema.optional().catch(undefined),
+})
+export type ProjectsSearch = z.infer<typeof projectsSearchSchema>
 
 /* Settings and users */
 

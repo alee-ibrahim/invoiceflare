@@ -19,6 +19,7 @@ import type { Scope } from "./db"
 import { createDocument } from "./documents"
 import { notFound } from "./errors"
 import { createExpense } from "./expenses"
+import { checkProject } from "./projects"
 
 export interface RecurringSummary {
   id: string
@@ -157,6 +158,8 @@ export async function saveRecurring(
       .first()
     if (!customer) throw notFound("That customer")
   }
+  // A project must be this business's; checked again on every run.
+  await checkProject(s, input.template.projectId)
   if (id) {
     const before = await getRecurring(s, id)
     const next = input.active ? firstRun(input, today) : null
@@ -312,6 +315,7 @@ export async function runSchedule(
             notes: t.notes,
             terms: t.terms,
             creditedInvoiceId: null,
+            projectId: t.projectId ?? null,
           },
           "cron",
           { recurringId: schedule.id }

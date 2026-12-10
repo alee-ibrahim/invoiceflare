@@ -87,6 +87,8 @@ for (const width of WIDTHS) {
         `${B}/customers`,
         `${B}/customers/new`,
         `${B}/expenses`,
+        `${B}/products`,
+        `${B}/projects`,
         `${B}/payments`,
         `${B}/recurring`,
         `${B}/recurring/new`,
@@ -104,6 +106,7 @@ for (const width of WIDTHS) {
         ["/quotes", /^\/b\/palm\/quotes\/\w{16}$/],
         ["/credit-notes", /^\/b\/palm\/credit-notes\/\w{16}$/],
         ["/customers", /^\/b\/palm\/customers\/\w{16}$/],
+        ["/projects", /^\/b\/palm\/projects\/\w{16}$/],
       ] as const) {
         const href = await firstLink(page, list, pattern)
         if (href) pages.push(href)

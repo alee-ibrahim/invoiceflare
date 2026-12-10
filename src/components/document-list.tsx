@@ -4,6 +4,12 @@ import * as React from "react"
 import { DataPagination } from "@/components/data-pagination"
 import { DocumentTable, KIND_PATHS } from "@/components/document-table"
 import { Page, PageHeader } from "@/components/page-header"
+import {
+  AssignProjectBar,
+  ProjectSelect,
+  SelectionContext,
+  useSelection,
+} from "@/components/project-select"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -27,6 +33,7 @@ import {
 } from "@/lib/status"
 import type { Page as PageOf } from "@/server/db"
 import type { DocumentSummary } from "@/server/documents"
+import type { ProjectOption } from "@/server/projects"
 
 const NEW_PATHS = {
   invoice: "/b/$business/invoices/new",
@@ -50,17 +57,22 @@ export function DocumentList({
   kind,
   data,
   search,
+  projects = [],
 }: {
   kind: DocumentKind
   data: PageOf<DocumentSummary>
   search: DocumentsSearch
+  /** Invoices and quotes: the projects to filter by and assign to. */
+  projects?: Array<ProjectOption>
 }) {
   const navigate = useNavigate()
   const canCreate = useCan(kind === "credit_note" ? "finance.write" : "documents.write")
+  const canAssign = useCan("projects.write") && kind !== "credit_note" && projects.length > 0
   const [q, setQ] = React.useState(search.q ?? "")
   const label = KIND_LABELS[kind]
   const base = KIND_PATHS[kind]
-  const filtered = Boolean(search.q || search.status || search.customer)
+  const filtered = Boolean(search.q || search.status || search.customer || search.project)
+  const selection = useSelection(React.useMemo(() => data.rows.map((d) => d.id), [data.rows]))
 
   const update = (patch: Partial<DocumentsSearch>) =>
     void navigate({ from: "/b/$business", to: base, search: { ...search, ...patch, page: 1 } })
@@ -80,7 +92,7 @@ export function DocumentList({
         }
       />
       <form
-        className="flex flex-col gap-2 sm:flex-row"
+        className="grid gap-2 sm:flex sm:flex-row sm:flex-wrap"
         onSubmit={(e) => {
           e.preventDefault()
           update({ q: q.trim() || undefined })
@@ -117,37 +129,58 @@ export function DocumentList({
             </NativeSelectOption>
           ))}
         </NativeSelect>
+        {projects.length > 0 && (
+          <ProjectSelect
+            projects={projects}
+            value={search.project ?? ""}
+            onChange={(v) => update({ project: v || undefined })}
+            label="Project"
+            emptyLabel="All projects"
+            className="w-full sm:w-52"
+          />
+        )}
       </form>
-      <DocumentTable
-        kind={kind}
-        rows={data.rows}
-        empty={
-          <Empty className="border">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <FileTextIcon />
-              </EmptyMedia>
-              <EmptyTitle>
-                {filtered ? "Nothing matches" : `No ${label.many.toLowerCase()} yet`}
-              </EmptyTitle>
-              <EmptyDescription>
-                {filtered ? "Try another search or status." : DESCRIPTIONS[kind]}
-              </EmptyDescription>
-            </EmptyHeader>
-            {!filtered && canCreate && (
-              <EmptyContent>
-                <Button
-                  nativeButton={false}
-                  render={<Link from="/b/$business" to={NEW_PATHS[kind]} />}
-                >
-                  <FilePlusIcon />
-                  New {label.one.toLowerCase()}
-                </Button>
-              </EmptyContent>
-            )}
-          </Empty>
-        }
-      />
+      <SelectionContext.Provider value={canAssign ? selection : null}>
+        <DocumentTable
+          kind={kind}
+          rows={data.rows}
+          selectable={canAssign}
+          empty={
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <FileTextIcon />
+                </EmptyMedia>
+                <EmptyTitle>
+                  {filtered ? "Nothing matches" : `No ${label.many.toLowerCase()} yet`}
+                </EmptyTitle>
+                <EmptyDescription>
+                  {filtered ? "Try another search or status." : DESCRIPTIONS[kind]}
+                </EmptyDescription>
+              </EmptyHeader>
+              {!filtered && canCreate && (
+                <EmptyContent>
+                  <Button
+                    nativeButton={false}
+                    render={<Link from="/b/$business" to={NEW_PATHS[kind]} />}
+                  >
+                    <FilePlusIcon />
+                    New {label.one.toLowerCase()}
+                  </Button>
+                </EmptyContent>
+              )}
+            </Empty>
+          }
+        />
+      </SelectionContext.Provider>
+      {canAssign && (
+        <AssignProjectBar
+          target="document"
+          ids={[...selection.selected]}
+          projects={projects}
+          onDone={selection.clear}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
         <span>
           {data.total.toLocaleString("en")}{" "}

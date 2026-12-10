@@ -8,6 +8,7 @@ import {
   uploadAttachment,
 } from "@/components/attachments"
 import { useAction } from "@/components/dialogs"
+import { ProjectSelect } from "@/components/project-select"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -30,6 +31,7 @@ import type { ExpenseInput } from "@/lib/schemas"
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/schemas"
 import { taxIncluded } from "@/lib/totals"
 import type { Expense } from "@/server/expenses"
+import type { ProjectOption } from "@/server/projects"
 
 /** Mounted only while open, so every opening starts from the expense (or blank). */
 export function ExpenseDialog(props: React.ComponentProps<typeof ExpenseDialogBody>) {
@@ -41,11 +43,16 @@ function ExpenseDialogBody({
   onOpenChange,
   existing,
   categories,
+  projects = [],
+  defaultProjectId,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   existing: Expense | null
   categories: Array<string>
+  projects?: Array<ProjectOption>
+  /** A new expense starts in this project (e.g. the list is filtered by it). */
+  defaultProjectId?: string
 }) {
   const business = useBusiness()
   const info = useAppInfo()
@@ -76,6 +83,9 @@ function ExpenseDialogBody({
     (PAYMENT_METHODS as ReadonlyArray<string>).includes(existing?.paymentMethod ?? "")
       ? (existing!.paymentMethod as (typeof PAYMENT_METHODS)[number])
       : "bank_transfer"
+  )
+  const [projectId, setProjectId] = React.useState(
+    existing ? (existing.projectId ?? "") : (defaultProjectId ?? "")
   )
   const [files, setFiles] = React.useState<Array<File>>([])
   const [errors, setErrors] = React.useState<Record<string, string>>({})
@@ -118,6 +128,7 @@ function ExpenseDialogBody({
       gstRate,
       expenditure,
       paymentMethod: method,
+      ...(projects.length ? { projectId: projectId || null } : {}),
     }
     const ok = await run(
       async () => {
@@ -308,6 +319,17 @@ function ExpenseDialogBody({
               </p>
             </div>
           </div>
+          {projects.length > 0 && (
+            <Field className="sm:col-span-2">
+              <FieldLabel htmlFor="ex-project">Project</FieldLabel>
+              <ProjectSelect
+                id="ex-project"
+                projects={projects}
+                value={projectId}
+                onChange={setProjectId}
+              />
+            </Field>
+          )}
           <Field className="sm:col-span-2">
             <FieldLabel htmlFor="ex-desc">Description</FieldLabel>
             <Textarea

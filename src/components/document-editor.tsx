@@ -4,12 +4,14 @@
  * see is exactly what is saved.
  */
 import { Link, useNavigate, useRouter } from "@tanstack/react-router"
-import { PlusIcon, Trash2Icon, UserPlusIcon } from "lucide-react"
+import { PackageIcon, PlusIcon, Trash2Icon, UserPlusIcon } from "lucide-react"
 import * as React from "react"
 import { toast } from "sonner"
 import { DETAIL_PATHS } from "@/components/document-table"
 import { Money } from "@/components/money"
 import { Page, PageHeader } from "@/components/page-header"
+import { ProductPicker } from "@/components/product-picker"
+import { ProjectSelect } from "@/components/project-select"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -37,7 +39,10 @@ import type { DocumentKind } from "@/lib/status"
 import { KIND_LABELS } from "@/lib/status"
 import type { TaxCategory, TaxMode } from "@/lib/totals"
 import { TAX_CATEGORY_LABELS, computeTotals } from "@/lib/totals"
+import { productDescription } from "@/lib/products"
 import type { DocumentDetail, DocumentSummary } from "@/server/documents"
+import type { ProductOption } from "@/server/products"
+import type { ProjectOption } from "@/server/projects"
 
 export interface CustomerOption {
   id: string
@@ -53,6 +58,8 @@ interface LineState {
   quantity: string
   rate: string
   tax: string
+  /** The product the line was filled from; kept while the text is edited. */
+  productId: string | null
 }
 
 /** "standard:800", "zero", "exempt", "out_of_scope". */
@@ -116,12 +123,18 @@ export function DocumentEditor({
   existing,
   initialCustomerId,
   initialInvoiceId,
+  initialProjectId,
+  products = [],
+  projects = [],
 }: {
   kind: DocumentKind
   customers: Array<CustomerOption>
   existing?: DocumentDetail
   initialCustomerId?: string
   initialInvoiceId?: string
+  initialProjectId?: string
+  products?: Array<ProductOption>
+  projects?: Array<ProjectOption>
 }) {
   const business = useBusiness()
   const info = useAppInfo()
@@ -166,9 +179,28 @@ export function DocumentEditor({
           quantity: formatQuantity(l.quantity).replace(/,/g, ""),
           rate: minorToDecimal(l.rate),
           tax: taxKey(l.taxCategory, l.taxRate),
+          productId: l.productId,
         }))
-      : [{ key: newKey(), description: "", unit: "", quantity: "1", rate: "", tax: defaultTax }]
+      : [
+          {
+            key: newKey(),
+            description: "",
+            unit: "",
+            quantity: "1",
+            rate: "",
+            tax: defaultTax,
+            productId: null,
+          },
+        ]
   )
+  const [projectId, setProjectId] = React.useState(
+    existing ? (existing.project?.id ?? "") : (initialProjectId ?? "")
+  )
+  // The line a product is being picked for, or "new" for a new line.
+  const [picking, setPicking] = React.useState<string | null>(null)
+  const pickingLine = lines.find((l) => l.key === picking)
+  const productName = (id: string) =>
+    products.find((p) => p.id === id)?.name ?? "a product no longer listed"
   const [notes, setNotes] = React.useState(existing?.notes ?? "")
   const [internalNotes, setInternalNotes] = React.useState(existing?.internalNotes ?? "")
   const [terms, setTerms] = React.useState(
@@ -207,6 +239,7 @@ export function DocumentEditor({
       quantity: parseQuantity(l.quantity),
       rate: parseMoney(l.rate),
       ...tax,
+      productId: l.productId,
     }
   })
   const valid = parsedLines.map((l) => ({ ...l, quantity: l.quantity ?? 0, rate: l.rate ?? 0 }))
@@ -215,6 +248,25 @@ export function DocumentEditor({
 
   const setLine = (key: string, patch: Partial<LineState>) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
+
+  /** Fills a line (or a new one) from a product; null unlinks the line. */
+  function applyProduct(target: string, product: ProductOption | null) {
+    if (!product) return setLine(target, { productId: null })
+    const filled = {
+      description: productDescription(product),
+      unit: product.unit,
+      rate: minorToDecimal(product.rate),
+      tax: taxKey(product.taxCategory, product.taxRate),
+      productId: product.id,
+    }
+    if (target !== "new") return setLine(target, filled)
+    setLines((ls) => {
+      // An untouched blank line is filled instead of adding another.
+      const blank = ls.length === 1 && !ls[0]!.description.trim() && !ls[0]!.rate.trim()
+      const line = { key: newKey(), quantity: "1", ...filled }
+      return blank ? [line] : [...ls, line]
+    })
+  }
 
   function validate(): DocumentInput | null {
     const e: Record<string, string> = {}
@@ -248,6 +300,7 @@ export function DocumentEditor({
       internalNotes: internalNotes.trim(),
       terms: terms.trim(),
       creditedInvoiceId: kind === "credit_note" ? creditedInvoiceId : null,
+      ...(kind === "credit_note" ? {} : { projectId: projectId || null }),
     }
   }
 
@@ -442,6 +495,17 @@ export function DocumentEditor({
                     />
                   </Field>
                 )}
+                {kind !== "credit_note" && projects.length > 0 && (
+                  <Field>
+                    <FieldLabel htmlFor="project">Project</FieldLabel>
+                    <ProjectSelect
+                      id="project"
+                      projects={projects}
+                      value={projectId}
+                      onChange={setProjectId}
+                    />
+                  </Field>
+                )}
                 <Field>
                   <FieldLabel htmlFor="reference">Reference</FieldLabel>
                   <Input
@@ -530,15 +594,33 @@ export function DocumentEditor({
                   key={line.key}
                   className={`grid grid-cols-2 gap-2 rounded-lg border p-3 @2xl:items-start @2xl:rounded-none @2xl:border-0 @2xl:p-0 ${taxMode === "line" ? "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_9rem_8rem_2.5rem]" : "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_8rem_2.5rem]"}`}
                 >
-                  <Textarea
-                    className="col-span-2 min-h-9 @2xl:col-span-1"
-                    rows={1}
-                    placeholder="Description"
-                    aria-label={`Line ${i + 1} description`}
-                    aria-invalid={Boolean(errors[`line-${i}-description`]) || undefined}
-                    value={line.description}
-                    onChange={(e) => setLine(line.key, { description: e.target.value })}
-                  />
+                  <div className="col-span-2 flex min-w-0 gap-2 @2xl:col-span-1">
+                    <Textarea
+                      className="min-h-9 min-w-0 flex-1"
+                      rows={1}
+                      placeholder="Description"
+                      aria-label={`Line ${i + 1} description`}
+                      aria-invalid={Boolean(errors[`line-${i}-description`]) || undefined}
+                      value={line.description}
+                      onChange={(e) => setLine(line.key, { description: e.target.value })}
+                    />
+                    {products.length > 0 && (
+                      <Button
+                        variant={line.productId ? "secondary" : "outline"}
+                        size="icon"
+                        className="shrink-0"
+                        aria-label={
+                          line.productId
+                            ? `Line ${i + 1}: ${productName(line.productId)}. Change product`
+                            : `Pick a product for line ${i + 1}`
+                        }
+                        title={line.productId ? productName(line.productId) : "Pick a product"}
+                        onClick={() => setPicking(line.key)}
+                      >
+                        <PackageIcon />
+                      </Button>
+                    )}
+                  </div>
                   <Input
                     placeholder="Unit"
                     aria-label={`Line ${i + 1} unit`}
@@ -590,7 +672,7 @@ export function DocumentEditor({
                 </div>
               ))}
               {errors.lines && <p className="text-sm text-destructive">{errors.lines}</p>}
-              <div>
+              <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
                   onClick={() =>
@@ -603,6 +685,7 @@ export function DocumentEditor({
                         quantity: "1",
                         rate: "",
                         tax: ls.at(-1)?.tax ?? defaultTax,
+                        productId: null,
                       },
                     ])
                   }
@@ -610,7 +693,21 @@ export function DocumentEditor({
                   <PlusIcon />
                   Add line
                 </Button>
+                {products.length > 0 && (
+                  <Button variant="outline" onClick={() => setPicking("new")}>
+                    <PackageIcon />
+                    Add product
+                  </Button>
+                )}
               </div>
+              <ProductPicker
+                open={picking !== null}
+                onOpenChange={(o) => !o && setPicking(null)}
+                products={products}
+                currentId={pickingLine?.productId ?? null}
+                currency={currency}
+                onPick={(product) => picking && applyProduct(picking, product)}
+              />
             </CardContent>
           </Card>
 

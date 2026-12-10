@@ -9,6 +9,6 @@ export const Route = createFileRoute("/b/$business/invoices/$id/")({
   }),
   component: function InvoicePage() {
     const data = Route.useLoaderData()
-    return <DocumentView doc={data.doc} shareUrl={data.shareUrl} mail={data.mail} />
+    return <DocumentView {...data} />
   },
 })

@@ -334,7 +334,8 @@ function ReportBody({ result, from, to }: { result: Result; from: string; to: st
           <CardHeader>
             <CardTitle>Sales by item</CardTitle>
             <CardDescription>
-              {range}. Lines with the same first line of description and unit are grouped.
+              {range}. Lines picked from the product list group by product; the rest by the first
+              line of their description and unit.
             </CardDescription>
           </CardHeader>
           <CardContent className="@container">
@@ -342,7 +343,7 @@ function ReportBody({ result, from, to }: { result: Result; from: string; to: st
               head={["Item", "Unit", "Quantity", "Sales"]}
               align={["l", "l", "r", "r"]}
               rows={result.data.map((r) => [
-                r.item,
+                r.code ? `${r.item} (${r.code})` : r.item,
                 r.unit || "–",
                 formatQuantity(r.quantity),
                 m(r.value),

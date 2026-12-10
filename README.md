@@ -37,6 +37,8 @@
 | 🧮 **Expenses**                | Supplier, category, input GST, and a receipt photo straight from the phone camera, kept in R2.                                                                                                                                                           |
 | 🔁 **Recurring**               | Invoices, quotes and expenses on a schedule (weekly to yearly): drafts, or issued and emailed. Overdue reminders and quote expiry, all from one daily cron.                                                                                              |
 | 🏛️ **MIRA GST**                | The period's return (MIRA 205 / 206 lines: supplies by type, output tax, input tax, net payable), filing deadline, and MIRA's Input and Output Tax Statements as Excel files in MIRA's layout, income-tax summary.                                       |
+| 📦 **Products**                | A product list per business: name, unit (bundle, roll, bag…), code, default rate and GST. Pick one on any line; the line stays editable. Build the list from past invoice lines in one go.                                                               |
+| 🗂️ **Projects**                | Put invoices, quotes and expenses in a project (one by one or ticked in bulk). Its page shows invoiced, received, outstanding, expenses, the balance (received − expenses) and profit, by date range, with an Excel or CSV export.                       |
 | 📊 **Reports**                 | Dashboard, profit and loss, receivables aging, sales by customer and by item, expenses by category, cash in and out.                                                                                                                                     |
 | ✉️ **Email or link**           | Send with the PDF attached and a public link, through Cloudflare Email Service or Resend. Every send is logged on the document. Or just share the link.                                                                                                  |
 | 📎 **Attachments**             | Cheque photos and transfer slips on payments, signed copies on invoices, quotes and credit notes, receipts on expenses, contracts and POs on customers. Photos (camera too) or PDFs up to 20 MB, kept in R2, members only unless shared with a document. |
@@ -335,11 +337,11 @@ and only those copies or D1 Time Travel plus such a copy bring them back.
 
   Roles are per business; a person can be an owner in one and staff in another.
 
-  | Role       | May                                                                        |
-  | :--------- | :------------------------------------------------------------------------- |
-  | Owner      | Everything, including settings, users and deletes.                         |
-  | Accountant | Everything except settings and users.                                      |
-  | Staff      | Quotes, invoices, expenses and customers. No reports, payments or deletes. |
+  | Role       | May                                                                                                                          |
+  | :--------- | :--------------------------------------------------------------------------------------------------------------------------- |
+  | Owner      | Everything, including settings, users and deletes.                                                                           |
+  | Accountant | Everything except settings and users.                                                                                        |
+  | Staff      | Quotes, invoices, expenses, customers, products and projects (without their money figures). No reports, payments or deletes. |
 
   Anyone in the business can attach files; only owners and accountants can remove them.
 

@@ -160,6 +160,18 @@ describe("server functions", () => {
     expect(permissionOf("saveMemberFn")).toBe("users.manage")
     expect(permissionOf("runImportFn")).toBe("import.run")
     expect(permissionOf("auditFn")).toBe("audit.read")
+    expect(permissionOf("deleteProductFn")).toBe("delete")
+    expect(permissionOf("deleteProjectFn")).toBe("delete")
+    expect(permissionOf("backfillProductsFn")).toBe("import.run")
+    expect(permissionOf("createProductFn")).toBe("products.write")
+    expect(permissionOf("assignProjectFn")).toBe("projects.write")
+  })
+
+  it("show project money only to those who may read reports", () => {
+    for (const name of ["listProjectsFn", "getProjectFn"]) {
+      const d = declarations.find((x) => nameOf(x) === name)
+      expect(d, name).toMatch(/can\(call\.actor\.role, "reports\.read"\)/)
+    }
   })
 
   it("keep business management for admins", () => {

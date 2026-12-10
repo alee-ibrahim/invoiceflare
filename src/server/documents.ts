@@ -17,6 +17,8 @@ import { attachmentsCleanup, deleteObjects } from "./attachments"
 import { auditStatement } from "./audit"
 import { takeNumber } from "./business"
 import { likePattern, newId, newToken, now, pageOf } from "./db"
+import { ownProductIds } from "./products"
+import { checkProject } from "./projects"
 import type { Page, Scope } from "./db"
 import { AppError, invalid, notFound } from "./errors"
 
@@ -30,6 +32,7 @@ export interface DocumentLine {
   taxRate: number
   amount: number
   tax: number
+  productId: string | null
 }
 
 export interface DocumentSummary {
@@ -48,6 +51,7 @@ export interface DocumentSummary {
   totalMvr: number
   /** Invoices: still owed, in the document's currency. */
   balance: number
+  projectId: string | null
   createdAt: number
 }
 
@@ -99,6 +103,7 @@ export interface DocumentDetail extends DocumentSummary {
   convertedInvoice: { id: string; number: string | null } | null
   creditedInvoice: { id: string; number: string | null } | null
   creditNotes: Array<{ id: string; number: string | null; total: number; status: string }>
+  project: { id: string; name: string } | null
   payments: Array<PaymentRecord>
   emails: Array<EmailRecord>
   shareToken: string | null
@@ -143,6 +148,7 @@ export interface DocumentRow {
   converted_invoice_id: string | null
   credited_invoice_id: string | null
   recurring_id: string | null
+  project_id: string | null
   share_token: string | null
   original_key: string | null
   original_name: string | null
@@ -166,6 +172,7 @@ interface LineRow {
   tax_rate: number
   amount: number
   tax: number
+  product_id: string | null
 }
 
 const toSummary = (r: DocumentRow): DocumentSummary => ({
@@ -186,6 +193,7 @@ const toSummary = (r: DocumentRow): DocumentSummary => ({
     r.kind === "invoice" && r.status !== "void" && r.status !== "draft"
       ? r.total - r.paid - r.credited
       : 0,
+  projectId: r.project_id,
   createdAt: r.created_at,
 })
 
@@ -199,6 +207,7 @@ const toLine = (r: LineRow): DocumentLine => ({
   taxRate: r.tax_rate,
   amount: r.amount,
   tax: r.tax,
+  productId: r.product_id,
 })
 
 export async function getDocumentRow(s: Scope, id: string): Promise<DocumentRow> {
@@ -230,6 +239,10 @@ export async function listDocuments(
     where.push("customer_id = ?")
     args.push(search.customer)
   }
+  if (search.project) {
+    where.push("project_id = ?")
+    args.push(search.project)
+  }
   if (search.q) {
     where.push(
       "(number LIKE ? ESCAPE '\\' OR customer_name LIKE ? ESCAPE '\\' OR reference LIKE ? ESCAPE '\\')"
@@ -257,7 +270,7 @@ export async function getDocument(s: Scope, id: string): Promise<DocumentDetail>
   const linkedIds = [row.source_quote_id, row.converted_invoice_id, row.credited_invoice_id].filter(
     (v): v is string => v !== null
   )
-  const [lines, payments, credits, emails, linked] = await db.batch([
+  const [lines, payments, credits, emails, linked, project] = await db.batch([
     db.prepare("SELECT * FROM document_lines WHERE document_id = ? ORDER BY position").bind(id),
     db
       .prepare(
@@ -277,6 +290,9 @@ export async function getDocument(s: Scope, id: string): Promise<DocumentDetail>
         `SELECT id, number FROM documents WHERE id IN (${linkedIds.map(() => "?").join(",") || "NULL"})`
       )
       .bind(...linkedIds),
+    db
+      .prepare("SELECT id, name FROM projects WHERE id = ? AND business_id = ?")
+      .bind(row.project_id ?? "", s.bid),
   ])
   const lineList = (lines!.results as Array<LineRow>).map(toLine)
   const linkedMap = new Map(
@@ -312,6 +328,7 @@ export async function getDocument(s: Scope, id: string): Promise<DocumentDetail>
       total: number
       status: string
     }>,
+    project: (project!.results[0] as { id: string; name: string } | undefined) ?? null,
     payments: (
       payments!.results as Array<{
         id: string
@@ -405,7 +422,8 @@ function checkInput(kind: DocumentKind, input: DocumentInput) {
 function lineStatements(
   db: D1Database,
   documentId: string,
-  input: DocumentInput
+  input: DocumentInput,
+  products: ReadonlySet<string>
 ): { statements: Array<D1PreparedStatement>; totals: ReturnType<typeof computeTotals> } {
   const totals = computeTotals(input.lines, input.taxMode)
   if (totals.total < 0) throw invalid("The total can't be negative.")
@@ -416,7 +434,7 @@ function lineStatements(
       return db
         .prepare(
           `INSERT INTO document_lines (id, document_id, position, description, unit, quantity, rate,
-            tax_category, tax_rate, amount, tax) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            tax_category, tax_rate, amount, tax, product_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .bind(
           newId(),
@@ -429,7 +447,8 @@ function lineStatements(
           line.taxCategory,
           t.taxRate,
           t.amount,
-          t.tax
+          t.tax,
+          line.productId && products.has(line.productId) ? line.productId : null
         )
     }),
   ]
@@ -475,8 +494,14 @@ export async function createDocument(
   const db = s.db
   checkInput(kind, input)
   const customer = await customerSnapshot(s, input.customerId)
+  // Credit notes follow the invoice they credit.
+  const projectId = kind === "credit_note" ? null : await checkProject(s, input.projectId)
+  const products = await ownProductIds(
+    s,
+    input.lines.map((l) => l.productId)
+  )
   const id = newId()
-  const { statements, totals } = lineStatements(db, id, input)
+  const { statements, totals } = lineStatements(db, id, input, products)
   if (kind === "credit_note") await checkCreditedInvoice(s, input, totals.total)
   const mvr = mvrTotals(totals, input.exchangeRate)
   const t = now()
@@ -486,8 +511,8 @@ export async function createDocument(
         `INSERT INTO documents (id, business_id, kind, status, customer_id, customer_name, customer_tin,
           customer_address, issue_date, due_date, valid_until, reference, currency, exchange_rate,
           tax_mode, subtotal, tax_total, total, subtotal_mvr, tax_total_mvr, total_mvr, notes, internal_notes, terms,
-          source_quote_id, credited_invoice_id, recurring_id, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          source_quote_id, credited_invoice_id, recurring_id, project_id, created_by, created_at, updated_at)
+         VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
@@ -516,6 +541,7 @@ export async function createDocument(
         extra.sourceQuoteId ?? null,
         kind === "credit_note" ? input.creditedInvoiceId : null,
         extra.recurringId ?? null,
+        projectId,
         by,
         t,
         t
@@ -556,7 +582,17 @@ export async function updateDocument(
   }
   checkInput(row.kind, input)
   const customer = await customerSnapshot(s, input.customerId)
-  const { statements, totals } = lineStatements(db, id, input)
+  const projectId =
+    row.kind === "credit_note"
+      ? null
+      : input.projectId === undefined
+        ? row.project_id
+        : await checkProject(s, input.projectId)
+  const products = await ownProductIds(
+    s,
+    input.lines.map((l) => l.productId)
+  )
+  const { statements, totals } = lineStatements(db, id, input, products)
   if (row.kind === "credit_note") await checkCreditedInvoice(s, input, totals.total, id)
   const mvr = mvrTotals(totals, input.exchangeRate)
   await db.batch([
@@ -565,7 +601,8 @@ export async function updateDocument(
         `UPDATE documents SET customer_id = ?, customer_name = ?, customer_tin = ?, customer_address = ?,
           issue_date = ?, due_date = ?, valid_until = ?, reference = ?, currency = ?, exchange_rate = ?,
           tax_mode = ?, subtotal = ?, tax_total = ?, total = ?, subtotal_mvr = ?, tax_total_mvr = ?,
-          total_mvr = ?, notes = ?, internal_notes = ?, terms = ?, credited_invoice_id = ?, updated_at = ?
+          total_mvr = ?, notes = ?, internal_notes = ?, terms = ?, credited_invoice_id = ?, project_id = ?,
+          updated_at = ?
          WHERE id = ?`
       )
       .bind(
@@ -590,6 +627,7 @@ export async function updateDocument(
         input.internalNotes ?? row.internal_notes,
         input.terms,
         row.kind === "credit_note" ? input.creditedInvoiceId : null,
+        projectId,
         now(),
         id
       ),
@@ -725,6 +763,7 @@ async function linesAsInput(s: Scope, id: string): Promise<DocumentInput["lines"
     rate: l.rate,
     taxCategory: l.tax_category,
     taxRate: l.tax_rate,
+    productId: l.product_id,
   }))
 }
 
@@ -766,6 +805,7 @@ export async function convertQuote(
       internalNotes: row.internal_notes,
       terms: "",
       creditedInvoiceId: null,
+      projectId: row.project_id,
     },
     by,
     { sourceQuoteId: id }
@@ -817,6 +857,7 @@ export async function duplicateDocument(s: Scope, id: string, by: string, today:
       internalNotes: row.internal_notes,
       terms: row.terms,
       creditedInvoiceId: null,
+      projectId: row.project_id,
     },
     by
   )

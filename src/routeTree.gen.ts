@@ -18,6 +18,7 @@ import { Route as BBusinessExpensesRouteImport } from './routes/b/$business/expe
 import { Route as BBusinessImportRouteImport } from './routes/b/$business/import'
 import { Route as BBusinessMiraRouteImport } from './routes/b/$business/mira'
 import { Route as BBusinessPaymentsRouteImport } from './routes/b/$business/payments'
+import { Route as BBusinessProductsRouteImport } from './routes/b/$business/products'
 import { Route as BBusinessReportsRouteImport } from './routes/b/$business/reports'
 import { Route as BBusinessSettingsRouteImport } from './routes/b/$business/settings'
 import { Route as BBusinessUsersRouteImport } from './routes/b/$business/users'
@@ -27,6 +28,8 @@ import { Route as BBusinessCustomersIndexRouteImport } from './routes/b/$busines
 import { Route as BBusinessCustomersNewRouteImport } from './routes/b/$business/customers/new'
 import { Route as BBusinessInvoicesIndexRouteImport } from './routes/b/$business/invoices/index'
 import { Route as BBusinessInvoicesNewRouteImport } from './routes/b/$business/invoices/new'
+import { Route as BBusinessProjectsIndexRouteImport } from './routes/b/$business/projects/index'
+import { Route as BBusinessProjectsIdRouteImport } from './routes/b/$business/projects/$id'
 import { Route as BBusinessQuotesIndexRouteImport } from './routes/b/$business/quotes/index'
 import { Route as BBusinessQuotesNewRouteImport } from './routes/b/$business/quotes/new'
 import { Route as BBusinessRecurringIndexRouteImport } from './routes/b/$business/recurring/index'
@@ -86,6 +89,11 @@ const BBusinessPaymentsRoute = BBusinessPaymentsRouteImport.update({
   path: '/payments',
   getParentRoute: () => BBusinessRouteRoute,
 } as any)
+const BBusinessProductsRoute = BBusinessProductsRouteImport.update({
+  id: '/products',
+  path: '/products',
+  getParentRoute: () => BBusinessRouteRoute,
+} as any)
 const BBusinessReportsRoute = BBusinessReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -130,6 +138,16 @@ const BBusinessInvoicesIndexRoute = BBusinessInvoicesIndexRouteImport.update({
 const BBusinessInvoicesNewRoute = BBusinessInvoicesNewRouteImport.update({
   id: '/invoices/new',
   path: '/invoices/new',
+  getParentRoute: () => BBusinessRouteRoute,
+} as any)
+const BBusinessProjectsIndexRoute = BBusinessProjectsIndexRouteImport.update({
+  id: '/projects/',
+  path: '/projects/',
+  getParentRoute: () => BBusinessRouteRoute,
+} as any)
+const BBusinessProjectsIdRoute = BBusinessProjectsIdRouteImport.update({
+  id: '/projects/$id',
+  path: '/projects/$id',
   getParentRoute: () => BBusinessRouteRoute,
 } as any)
 const BBusinessQuotesIndexRoute = BBusinessQuotesIndexRouteImport.update({
@@ -212,6 +230,7 @@ export interface FileRoutesByFullPath {
   '/b/$business/import': typeof BBusinessImportRoute
   '/b/$business/mira': typeof BBusinessMiraRoute
   '/b/$business/payments': typeof BBusinessPaymentsRoute
+  '/b/$business/products': typeof BBusinessProductsRoute
   '/b/$business/reports': typeof BBusinessReportsRoute
   '/b/$business/settings': typeof BBusinessSettingsRoute
   '/b/$business/users': typeof BBusinessUsersRoute
@@ -219,12 +238,14 @@ export interface FileRoutesByFullPath {
   '/b/$business/credit-notes/new': typeof BBusinessCreditNotesNewRoute
   '/b/$business/customers/new': typeof BBusinessCustomersNewRoute
   '/b/$business/invoices/new': typeof BBusinessInvoicesNewRoute
+  '/b/$business/projects/$id': typeof BBusinessProjectsIdRoute
   '/b/$business/quotes/new': typeof BBusinessQuotesNewRoute
   '/b/$business/recurring/$id': typeof BBusinessRecurringIdRoute
   '/b/$business/recurring/new': typeof BBusinessRecurringNewRoute
   '/b/$business/credit-notes/': typeof BBusinessCreditNotesIndexRoute
   '/b/$business/customers/': typeof BBusinessCustomersIndexRoute
   '/b/$business/invoices/': typeof BBusinessInvoicesIndexRoute
+  '/b/$business/projects/': typeof BBusinessProjectsIndexRoute
   '/b/$business/quotes/': typeof BBusinessQuotesIndexRoute
   '/b/$business/recurring/': typeof BBusinessRecurringIndexRoute
   '/b/$business/credit-notes/$id/edit': typeof BBusinessCreditNotesIdEditRoute
@@ -244,6 +265,7 @@ export interface FileRoutesByTo {
   '/b/$business/import': typeof BBusinessImportRoute
   '/b/$business/mira': typeof BBusinessMiraRoute
   '/b/$business/payments': typeof BBusinessPaymentsRoute
+  '/b/$business/products': typeof BBusinessProductsRoute
   '/b/$business/reports': typeof BBusinessReportsRoute
   '/b/$business/settings': typeof BBusinessSettingsRoute
   '/b/$business/users': typeof BBusinessUsersRoute
@@ -251,12 +273,14 @@ export interface FileRoutesByTo {
   '/b/$business/credit-notes/new': typeof BBusinessCreditNotesNewRoute
   '/b/$business/customers/new': typeof BBusinessCustomersNewRoute
   '/b/$business/invoices/new': typeof BBusinessInvoicesNewRoute
+  '/b/$business/projects/$id': typeof BBusinessProjectsIdRoute
   '/b/$business/quotes/new': typeof BBusinessQuotesNewRoute
   '/b/$business/recurring/$id': typeof BBusinessRecurringIdRoute
   '/b/$business/recurring/new': typeof BBusinessRecurringNewRoute
   '/b/$business/credit-notes': typeof BBusinessCreditNotesIndexRoute
   '/b/$business/customers': typeof BBusinessCustomersIndexRoute
   '/b/$business/invoices': typeof BBusinessInvoicesIndexRoute
+  '/b/$business/projects': typeof BBusinessProjectsIndexRoute
   '/b/$business/quotes': typeof BBusinessQuotesIndexRoute
   '/b/$business/recurring': typeof BBusinessRecurringIndexRoute
   '/b/$business/credit-notes/$id/edit': typeof BBusinessCreditNotesIdEditRoute
@@ -278,6 +302,7 @@ export interface FileRoutesById {
   '/b/$business/import': typeof BBusinessImportRoute
   '/b/$business/mira': typeof BBusinessMiraRoute
   '/b/$business/payments': typeof BBusinessPaymentsRoute
+  '/b/$business/products': typeof BBusinessProductsRoute
   '/b/$business/reports': typeof BBusinessReportsRoute
   '/b/$business/settings': typeof BBusinessSettingsRoute
   '/b/$business/users': typeof BBusinessUsersRoute
@@ -285,12 +310,14 @@ export interface FileRoutesById {
   '/b/$business/credit-notes/new': typeof BBusinessCreditNotesNewRoute
   '/b/$business/customers/new': typeof BBusinessCustomersNewRoute
   '/b/$business/invoices/new': typeof BBusinessInvoicesNewRoute
+  '/b/$business/projects/$id': typeof BBusinessProjectsIdRoute
   '/b/$business/quotes/new': typeof BBusinessQuotesNewRoute
   '/b/$business/recurring/$id': typeof BBusinessRecurringIdRoute
   '/b/$business/recurring/new': typeof BBusinessRecurringNewRoute
   '/b/$business/credit-notes/': typeof BBusinessCreditNotesIndexRoute
   '/b/$business/customers/': typeof BBusinessCustomersIndexRoute
   '/b/$business/invoices/': typeof BBusinessInvoicesIndexRoute
+  '/b/$business/projects/': typeof BBusinessProjectsIndexRoute
   '/b/$business/quotes/': typeof BBusinessQuotesIndexRoute
   '/b/$business/recurring/': typeof BBusinessRecurringIndexRoute
   '/b/$business/credit-notes/$id/edit': typeof BBusinessCreditNotesIdEditRoute
@@ -313,6 +340,7 @@ export interface FileRouteTypes {
     | '/b/$business/import'
     | '/b/$business/mira'
     | '/b/$business/payments'
+    | '/b/$business/products'
     | '/b/$business/reports'
     | '/b/$business/settings'
     | '/b/$business/users'
@@ -320,12 +348,14 @@ export interface FileRouteTypes {
     | '/b/$business/credit-notes/new'
     | '/b/$business/customers/new'
     | '/b/$business/invoices/new'
+    | '/b/$business/projects/$id'
     | '/b/$business/quotes/new'
     | '/b/$business/recurring/$id'
     | '/b/$business/recurring/new'
     | '/b/$business/credit-notes/'
     | '/b/$business/customers/'
     | '/b/$business/invoices/'
+    | '/b/$business/projects/'
     | '/b/$business/quotes/'
     | '/b/$business/recurring/'
     | '/b/$business/credit-notes/$id/edit'
@@ -345,6 +375,7 @@ export interface FileRouteTypes {
     | '/b/$business/import'
     | '/b/$business/mira'
     | '/b/$business/payments'
+    | '/b/$business/products'
     | '/b/$business/reports'
     | '/b/$business/settings'
     | '/b/$business/users'
@@ -352,12 +383,14 @@ export interface FileRouteTypes {
     | '/b/$business/credit-notes/new'
     | '/b/$business/customers/new'
     | '/b/$business/invoices/new'
+    | '/b/$business/projects/$id'
     | '/b/$business/quotes/new'
     | '/b/$business/recurring/$id'
     | '/b/$business/recurring/new'
     | '/b/$business/credit-notes'
     | '/b/$business/customers'
     | '/b/$business/invoices'
+    | '/b/$business/projects'
     | '/b/$business/quotes'
     | '/b/$business/recurring'
     | '/b/$business/credit-notes/$id/edit'
@@ -378,6 +411,7 @@ export interface FileRouteTypes {
     | '/b/$business/import'
     | '/b/$business/mira'
     | '/b/$business/payments'
+    | '/b/$business/products'
     | '/b/$business/reports'
     | '/b/$business/settings'
     | '/b/$business/users'
@@ -385,12 +419,14 @@ export interface FileRouteTypes {
     | '/b/$business/credit-notes/new'
     | '/b/$business/customers/new'
     | '/b/$business/invoices/new'
+    | '/b/$business/projects/$id'
     | '/b/$business/quotes/new'
     | '/b/$business/recurring/$id'
     | '/b/$business/recurring/new'
     | '/b/$business/credit-notes/'
     | '/b/$business/customers/'
     | '/b/$business/invoices/'
+    | '/b/$business/projects/'
     | '/b/$business/quotes/'
     | '/b/$business/recurring/'
     | '/b/$business/credit-notes/$id/edit'
@@ -474,6 +510,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BBusinessPaymentsRouteImport
       parentRoute: typeof BBusinessRouteRoute
     }
+    '/b/$business/products': {
+      id: '/b/$business/products'
+      path: '/products'
+      fullPath: '/b/$business/products'
+      preLoaderRoute: typeof BBusinessProductsRouteImport
+      parentRoute: typeof BBusinessRouteRoute
+    }
     '/b/$business/reports': {
       id: '/b/$business/reports'
       path: '/reports'
@@ -535,6 +578,20 @@ declare module '@tanstack/react-router' {
       path: '/invoices/new'
       fullPath: '/b/$business/invoices/new'
       preLoaderRoute: typeof BBusinessInvoicesNewRouteImport
+      parentRoute: typeof BBusinessRouteRoute
+    }
+    '/b/$business/projects/': {
+      id: '/b/$business/projects/'
+      path: '/projects'
+      fullPath: '/b/$business/projects/'
+      preLoaderRoute: typeof BBusinessProjectsIndexRouteImport
+      parentRoute: typeof BBusinessRouteRoute
+    }
+    '/b/$business/projects/$id': {
+      id: '/b/$business/projects/$id'
+      path: '/projects/$id'
+      fullPath: '/b/$business/projects/$id'
+      preLoaderRoute: typeof BBusinessProjectsIdRouteImport
       parentRoute: typeof BBusinessRouteRoute
     }
     '/b/$business/quotes/': {
@@ -637,6 +694,7 @@ interface BBusinessRouteRouteChildren {
   BBusinessImportRoute: typeof BBusinessImportRoute
   BBusinessMiraRoute: typeof BBusinessMiraRoute
   BBusinessPaymentsRoute: typeof BBusinessPaymentsRoute
+  BBusinessProductsRoute: typeof BBusinessProductsRoute
   BBusinessReportsRoute: typeof BBusinessReportsRoute
   BBusinessSettingsRoute: typeof BBusinessSettingsRoute
   BBusinessUsersRoute: typeof BBusinessUsersRoute
@@ -644,12 +702,14 @@ interface BBusinessRouteRouteChildren {
   BBusinessCreditNotesNewRoute: typeof BBusinessCreditNotesNewRoute
   BBusinessCustomersNewRoute: typeof BBusinessCustomersNewRoute
   BBusinessInvoicesNewRoute: typeof BBusinessInvoicesNewRoute
+  BBusinessProjectsIdRoute: typeof BBusinessProjectsIdRoute
   BBusinessQuotesNewRoute: typeof BBusinessQuotesNewRoute
   BBusinessRecurringIdRoute: typeof BBusinessRecurringIdRoute
   BBusinessRecurringNewRoute: typeof BBusinessRecurringNewRoute
   BBusinessCreditNotesIndexRoute: typeof BBusinessCreditNotesIndexRoute
   BBusinessCustomersIndexRoute: typeof BBusinessCustomersIndexRoute
   BBusinessInvoicesIndexRoute: typeof BBusinessInvoicesIndexRoute
+  BBusinessProjectsIndexRoute: typeof BBusinessProjectsIndexRoute
   BBusinessQuotesIndexRoute: typeof BBusinessQuotesIndexRoute
   BBusinessRecurringIndexRoute: typeof BBusinessRecurringIndexRoute
   BBusinessCreditNotesIdEditRoute: typeof BBusinessCreditNotesIdEditRoute
@@ -668,6 +728,7 @@ const BBusinessRouteRouteChildren: BBusinessRouteRouteChildren = {
   BBusinessImportRoute: BBusinessImportRoute,
   BBusinessMiraRoute: BBusinessMiraRoute,
   BBusinessPaymentsRoute: BBusinessPaymentsRoute,
+  BBusinessProductsRoute: BBusinessProductsRoute,
   BBusinessReportsRoute: BBusinessReportsRoute,
   BBusinessSettingsRoute: BBusinessSettingsRoute,
   BBusinessUsersRoute: BBusinessUsersRoute,
@@ -675,12 +736,14 @@ const BBusinessRouteRouteChildren: BBusinessRouteRouteChildren = {
   BBusinessCreditNotesNewRoute: BBusinessCreditNotesNewRoute,
   BBusinessCustomersNewRoute: BBusinessCustomersNewRoute,
   BBusinessInvoicesNewRoute: BBusinessInvoicesNewRoute,
+  BBusinessProjectsIdRoute: BBusinessProjectsIdRoute,
   BBusinessQuotesNewRoute: BBusinessQuotesNewRoute,
   BBusinessRecurringIdRoute: BBusinessRecurringIdRoute,
   BBusinessRecurringNewRoute: BBusinessRecurringNewRoute,
   BBusinessCreditNotesIndexRoute: BBusinessCreditNotesIndexRoute,
   BBusinessCustomersIndexRoute: BBusinessCustomersIndexRoute,
   BBusinessInvoicesIndexRoute: BBusinessInvoicesIndexRoute,
+  BBusinessProjectsIndexRoute: BBusinessProjectsIndexRoute,
   BBusinessQuotesIndexRoute: BBusinessQuotesIndexRoute,
   BBusinessRecurringIndexRoute: BBusinessRecurringIndexRoute,
   BBusinessCreditNotesIdEditRoute: BBusinessCreditNotesIdEditRoute,

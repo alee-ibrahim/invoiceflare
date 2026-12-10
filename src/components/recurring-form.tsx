@@ -1,11 +1,13 @@
 import { useNavigate, useRouter } from "@tanstack/react-router"
-import { PlusIcon, Trash2Icon } from "lucide-react"
+import { PackageIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import * as React from "react"
 import { toast } from "sonner"
 import { ConfirmDialog, useAction } from "@/components/dialogs"
 import type { CustomerOption } from "@/components/document-editor"
 import { Money } from "@/components/money"
 import { Page, PageHeader } from "@/components/page-header"
+import { ProductPicker } from "@/components/product-picker"
+import { ProjectSelect } from "@/components/project-select"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -38,6 +40,9 @@ import type { Frequency } from "@/lib/schedule"
 import { FREQUENCIES, FREQUENCY_LABELS, describeSchedule, nextRun } from "@/lib/schedule"
 import type { TaxCategory } from "@/lib/totals"
 import { computeTotals, taxIncluded } from "@/lib/totals"
+import { productDescription } from "@/lib/products"
+import type { ProductOption } from "@/server/products"
+import type { ProjectOption } from "@/server/projects"
 import type { RecurringDetail } from "@/server/recurring"
 
 type Kind = "invoice" | "quote" | "expense"
@@ -49,6 +54,7 @@ interface LineState {
   quantity: string
   rate: string
   tax: string
+  productId: string | null
 }
 
 let n = 0
@@ -63,9 +69,13 @@ const parseTax = (k: string) =>
 export function RecurringForm({
   existing,
   customers,
+  products = [],
+  projects = [],
 }: {
   existing?: RecurringDetail
   customers: Array<CustomerOption>
+  products?: Array<ProductOption>
+  projects?: Array<ProjectOption>
 }) {
   const business = useBusiness()
   const info = useAppInfo()
@@ -114,6 +124,7 @@ export function RecurringForm({
       quantity: formatQuantity(l.quantity).replace(/,/g, ""),
       rate: minorToDecimal(l.rate),
       tax: taxKey(l.taxCategory, l.taxRate),
+      productId: l.productId ?? null,
     })) ?? [
       {
         key: key(),
@@ -122,9 +133,33 @@ export function RecurringForm({
         quantity: "1",
         rate: "",
         tax: `standard:${b.defaultTaxRate}`,
+        productId: null,
       },
     ]
   )
+  const [projectId, setProjectId] = React.useState(
+    docTemplate?.projectId ?? expTemplate?.projectId ?? ""
+  )
+  const [picking, setPicking] = React.useState<string | null>(null)
+  const pickProduct = (product: ProductOption | null) => {
+    if (!picking) return
+    setLines((ls) =>
+      ls.map((x) =>
+        x.key !== picking
+          ? x
+          : product
+            ? {
+                ...x,
+                description: productDescription(product),
+                unit: product.unit,
+                rate: minorToDecimal(product.rate),
+                tax: taxKey(product.taxCategory, product.taxRate),
+                productId: product.id,
+              }
+            : { ...x, productId: null }
+      )
+    )
+  }
   const [notes, setNotes] = React.useState(docTemplate?.notes ?? "")
   // Expenses.
   const [vendor, setVendor] = React.useState(expTemplate?.vendor ?? "")
@@ -146,6 +181,7 @@ export function RecurringForm({
     quantity: parseQuantity(l.quantity),
     rate: parseMoney(l.rate),
     ...parseTax(l.tax),
+    productId: l.productId,
   }))
   const total = computeTotals(
     parsedLines.map((l) => ({ ...l, quantity: l.quantity ?? 0, rate: l.rate ?? 0 })),
@@ -195,6 +231,7 @@ export function RecurringForm({
           gst: gstMinor,
           gstClaimable: claimable,
           paymentMethod: method,
+          projectId: projectId || null,
         },
       }
     }
@@ -216,6 +253,7 @@ export function RecurringForm({
         terms: kind === "quote" ? b.quoteTerms : b.invoiceTerms,
         reference: "",
         days: Math.max(0, Number(days) || 0),
+        projectId: projectId || null,
       },
     }
   }
@@ -363,6 +401,17 @@ export function RecurringForm({
                 </FieldDescription>
               </Field>
             )}
+            {projects.length > 0 && (
+              <Field className="sm:col-span-2">
+                <FieldLabel htmlFor="rc-project">Project</FieldLabel>
+                <ProjectSelect
+                  id="rc-project"
+                  projects={projects}
+                  value={projectId}
+                  onChange={setProjectId}
+                />
+              </Field>
+            )}
             <div className="flex min-h-11 items-center gap-2 sm:col-span-2">
               <Checkbox
                 id="rc-active"
@@ -443,17 +492,32 @@ export function RecurringForm({
                   key={l.key}
                   className="grid grid-cols-2 gap-2 rounded-lg border p-3 @2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_7rem_9rem_2.5rem] @2xl:border-0 @2xl:p-0"
                 >
-                  <Input
-                    className="col-span-2 @2xl:col-span-1"
-                    placeholder="Description"
-                    aria-label={`Line ${i + 1} description`}
-                    value={l.description}
-                    onChange={(e) =>
-                      setLines((ls) =>
-                        ls.map((x) => (x.key === l.key ? { ...x, description: e.target.value } : x))
-                      )
-                    }
-                  />
+                  <div className="col-span-2 flex min-w-0 gap-2 @2xl:col-span-1">
+                    <Input
+                      className="min-w-0 flex-1"
+                      placeholder="Description"
+                      aria-label={`Line ${i + 1} description`}
+                      value={l.description}
+                      onChange={(e) =>
+                        setLines((ls) =>
+                          ls.map((x) =>
+                            x.key === l.key ? { ...x, description: e.target.value } : x
+                          )
+                        )
+                      }
+                    />
+                    {products.length > 0 && (
+                      <Button
+                        variant={l.productId ? "secondary" : "outline"}
+                        size="icon"
+                        className="shrink-0"
+                        aria-label={`Pick a product for line ${i + 1}`}
+                        onClick={() => setPicking(l.key)}
+                      >
+                        <PackageIcon />
+                      </Button>
+                    )}
+                  </div>
                   <Input
                     placeholder="Unit"
                     aria-label={`Line ${i + 1} unit`}
@@ -531,6 +595,7 @@ export function RecurringForm({
                         quantity: "1",
                         rate: "",
                         tax: `standard:${b.defaultTaxRate}`,
+                        productId: null,
                       },
                     ])
                   }
@@ -539,6 +604,14 @@ export function RecurringForm({
                   Add line
                 </Button>
               </div>
+              <ProductPicker
+                open={picking !== null}
+                onOpenChange={(o) => !o && setPicking(null)}
+                products={products}
+                currentId={lines.find((x) => x.key === picking)?.productId ?? null}
+                currency={currency}
+                onPick={pickProduct}
+              />
               <Field>
                 <FieldLabel htmlFor="rc-notes">Notes</FieldLabel>
                 <Textarea
