@@ -85,19 +85,28 @@ export function AssignProjectBar({
     <div
       role="region"
       aria-label="Selected rows"
-      className="sticky bottom-2 z-20 flex flex-wrap items-center gap-2 rounded-lg border bg-background/95 p-2 shadow-lg backdrop-blur sm:bottom-4"
+      className="sticky bottom-2 z-20 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border bg-background/95 p-2 shadow-lg backdrop-blur sm:bottom-4 sm:flex"
     >
-      <span className="flex items-center gap-1.5 px-1 text-sm font-medium">
+      <span className="flex items-center gap-1.5 px-1 text-sm font-medium sm:mr-auto">
         <FolderKanbanIcon className="size-4 text-muted-foreground" />
         {ids.length} selected
       </span>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Clear the selection"
+        onClick={onDone}
+        className="justify-self-end sm:order-last"
+      >
+        <XIcon />
+      </Button>
       <ProjectSelect
         projects={projects}
         value={projectId}
         onChange={setProjectId}
         label="Project for the selected rows"
         emptyLabel="No project (take out)"
-        className="min-w-0 flex-1 sm:w-64 sm:flex-none"
+        className="w-full min-w-0 sm:w-64"
       />
       <Button
         disabled={busy}
@@ -112,10 +121,7 @@ export function AssignProjectBar({
           if (changed !== undefined) onDone()
         }}
       >
-        {projectId ? "Assign" : "Remove project"}
-      </Button>
-      <Button variant="ghost" size="icon" aria-label="Clear the selection" onClick={onDone}>
-        <XIcon />
+        {projectId ? "Assign" : "Take out"}
       </Button>
     </div>
   )

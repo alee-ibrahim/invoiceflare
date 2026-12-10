@@ -20,7 +20,7 @@ import { Money } from "@/components/money"
 import { Page, PageHeader } from "@/components/page-header"
 import { ProjectDialog } from "@/components/project-dialog"
 import { RangeFilter } from "@/components/range-filter"
-import { StatCard, StatGrid } from "@/components/stat"
+import { StatCard } from "@/components/stat"
 import { StatusBadge, ToneBadge } from "@/components/status-badge"
 import { TabStrip } from "@/components/tab-strip"
 import { Button } from "@/components/ui/button"
@@ -196,7 +196,7 @@ const MONTH_LAYOUT: Partial<Record<string, ColumnLayout>> = {
   in: { card: "meta", cardLabel: "In", className: "w-36 text-right" },
   out: { card: "meta", cardLabel: "Out", className: "w-36 text-right" },
   net: { card: "hidden", className: "w-36 text-right" },
-  balance: { card: "amount", className: "w-36 text-right" },
+  balance: { card: "amount", cardLabel: "Balance", className: "w-36 text-right" },
 }
 
 function List<T extends RowData>({
@@ -401,12 +401,12 @@ function ProjectPage() {
               })
             }
           />
-          <StatGrid>
+          {/* Six tiles: two to a row until there is room for three. */}
+          <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-3">
             <StatCard
               label="Balance"
               value={<Money value={f.balance} />}
               tone={f.balance >= 0 ? "good" : "bad"}
-              hint="Received less expenses"
             />
             <StatCard label="Received" value={<Money value={f.received} />} />
             <StatCard label="Expenses" value={<Money value={f.expenses} />} />
@@ -420,13 +420,12 @@ function ProjectPage() {
               label={f.profit >= 0 ? "Profit" : "Loss"}
               value={<Money value={f.profit} />}
               tone={f.profit >= 0 ? "good" : "bad"}
-              hint="Sales less expenses, excl. GST"
             />
-          </StatGrid>
+          </div>
         </>
       )}
 
-      <div className="grid gap-4 sm:gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid gap-4 sm:gap-6 2xl:grid-cols-[minmax(0,1fr)_20rem]">
         <Tabs defaultValue="invoices" className="min-w-0">
           <TabStrip>
             <TabsTrigger value="invoices">Invoices ({project.invoices.length})</TabsTrigger>
