@@ -167,6 +167,7 @@ EOF
 | `FALLBACK_ORIGIN`                                           | Optional. Your Cloudflare for SaaS fallback origin, shown to businesses adding their own domain.                 |
 | `PUBLIC_HOST`                                               | Optional. A separate hostname for public document links.                                                         |
 | `RESEND_API_KEY`                                            | Optional. Only if you send email through Resend (a secret).                                                      |
+| `EMAIL_SECRETS_KEY`                                         | Optional. A long random secret that encrypts businesses' SMTP passwords; needed for the SMTP provider.           |
 | `CF_ACCOUNT_ID`, `CF_ACCESS_API_TOKEN`, `CF_ACCESS_APP_IDS` | Optional. Keep Access in step with the members; see [below](#keep-access-in-step-with-the-members).              |
 
 Deploys never touch them (`keep_vars`, and no `vars` block in `wrangler.jsonc`). Until
@@ -278,6 +279,16 @@ for that kind of document; Cc is editable on every send. Every attempt is logged
 
 **Resend.** Verify your domain in Resend, then `npx wrangler secret put RESEND_API_KEY --name
 invoiceflare`, and choose Resend in Settings.
+
+With `RESEND_API_KEY` set, Resend is also the fallback when Email Service refuses a message.
+
+**Your own mail account (SMTP).** Sends through the business's own mailbox, e.g. Gmail with an
+[app password](https://myaccount.google.com/apppasswords): `smtp.gmail.com`, port 465 (TLS) or
+587 (STARTTLS), the Gmail address as username and From address. The Worker connects over TCP
+(`cloudflare:sockets`; port 25 is blocked). The password is stored in D1 encrypted (AES-GCM)
+with the `EMAIL_SECRETS_KEY` secret, so set that first:
+`openssl rand -base64 32 | npx wrangler secret put EMAIL_SECRETS_KEY --name invoiceflare`.
+Changing the key means entering the passwords again.
 
 **None.** Share the public link or the PDF yourself; reminders are not sent.
 
