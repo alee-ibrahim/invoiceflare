@@ -1,6 +1,6 @@
 /** The whole life of quotes, invoices, payments and credit notes, against a real D1. */
 import { beforeEach, describe, expect, it } from "vite-plus/test"
-import type { DocumentInput } from "@/lib/schemas"
+import type { DocumentInput, RecurringInput } from "@/lib/schemas"
 import { createBusiness, getBusiness, takeNumber } from "@/server/business"
 import type { Scope } from "@/server/db"
 import { createCustomer, customerStatement, getCustomer } from "@/server/customers"
@@ -20,7 +20,8 @@ import { createExpense } from "@/server/expenses"
 import { runImport } from "@/server/importer"
 import { documentPdf, statementPdf } from "@/server/pdf"
 import { deletePayment, recordPayment } from "@/server/payments"
-import { getRecurring, runSchedule, saveRecurring } from "@/server/recurring"
+import { dueSchedules, getRecurring, runSchedule, saveRecurring } from "@/server/recurring"
+import { defaultMail } from "@/server/send"
 import { arAging, dashboard, gstReturn, profitAndLoss } from "@/server/reports"
 import { setupBindings } from "../helpers/bindings"
 
@@ -531,6 +532,57 @@ describe("recurring and import", () => {
       dueDate: "2027-01-23",
       recurringId: id,
     })
+  })
+
+  it("resumes a paused schedule at its next date, with no backlog for the dates it missed", async () => {
+    const c = await customer()
+    const schedule: RecurringInput = {
+      kind: "invoice",
+      name: "Monthly maintenance",
+      frequency: "monthly",
+      every: 1,
+      startDate: "2026-08-01",
+      endDate: null,
+      active: false,
+      action: "draft",
+      template: {
+        customerId: c,
+        currency: "MVR",
+        exchangeRate: 10_000,
+        taxMode: "document",
+        lines: input(c).lines,
+        notes: "",
+        terms: "",
+        reference: "",
+        days: 0,
+      },
+    }
+    const id = await saveRecurring(s, null, schedule, BY, "2026-08-01")
+    expect(await getRecurring(s, id)).toMatchObject({ active: false, nextDate: null })
+    // Paused through August to December, resumed on 10 December.
+    await saveRecurring(s, id, { ...schedule, active: true }, BY, "2026-12-10")
+    const resumed = await getRecurring(s, id)
+    expect(resumed).toMatchObject({ active: true, nextDate: "2027-01-01", runs: 0 })
+    expect(await dueSchedules(s, "2026-12-10")).toEqual([])
+    expect(await runSchedule(s, resumed, "2026-12-10")).toEqual([])
+    expect(await dueSchedules(s, "2026-12-31")).toEqual([])
+    const due = await dueSchedules(s, "2027-01-01")
+    expect(due.map((d) => d.id)).toEqual([id])
+    const created = await runSchedule(s, due[0]!, "2027-01-01")
+    expect(created.map((r) => r.date)).toEqual(["2027-01-01"])
+    expect(await getRecurring(s, id)).toMatchObject({ runs: 1, nextDate: "2027-02-01" })
+  })
+
+  it("calls it a tax invoice in the email only for a GST-registered business", async () => {
+    const c = await customer()
+    const doc = await getDocument(s, await createDocument(s, "invoice", input(c), BY))
+    const business = await getBusiness(s)
+    expect(defaultMail({ ...business, gstRegistered: true }, doc).message).toContain(
+      "attached tax invoice"
+    )
+    const plain = defaultMail({ ...business, gstRegistered: false }, doc).message
+    expect(plain).toContain("attached invoice")
+    expect(plain).not.toContain("tax invoice")
   })
 
   it("records recurring expenses", async () => {
