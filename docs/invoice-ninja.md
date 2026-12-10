@@ -34,6 +34,8 @@ received, what is still owed, and a monthly running balance, with an Excel or CS
 - Money in minor units, quantities in thousandths, rates in basis points (AGENTS.md).
 - Every row carries `business_id`; ids are invoiceflare's own (`newId`).
 - Issued invoices keep their Invoice Ninja numbers; numbering continues after the highest.
+  Numbers are unique within a kind (migration 0008), so an invoice and a quote can both be
+  "0001", as Invoice Ninja allows.
 - MVR figures (`*_mvr`) from each document's own exchange rate.
 - Through the app's server code (`createDocument`, `issueDocument`, `recordPayment`,
   `createExpense`, `createProduct`, `createProject`, `assignProject`), so every row is checked
