@@ -343,6 +343,11 @@ and only those copies or D1 Time Travel plus such a copy bring them back.
   | Accountant | Everything except settings and users.                                                                                        |
   | Staff      | Quotes, invoices, expenses, customers, products and projects (without their money figures). No reports, payments or deletes. |
 
+  A staff member can be narrowed to **quotes only** (Members page): they see, write, share and
+  send quotes and can add a customer for one, but cannot open invoices, credit notes, payments,
+  expenses, customers' records, products, projects, schedules or reports, nor convert a quote to
+  an invoice. The server refuses those calls; the menu only hides them.
+
   Anyone in the business can attach files; only owners and accountants can remove them.
 
 - **Businesses can't see each other.** Every query carries the business's id, records are looked

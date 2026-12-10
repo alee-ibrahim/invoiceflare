@@ -66,7 +66,9 @@ export function DocumentList({
   projects?: Array<ProjectOption>
 }) {
   const navigate = useNavigate()
-  const canCreate = useCan(kind === "credit_note" ? "finance.write" : "documents.write")
+  const canCreate = useCan(
+    kind === "credit_note" ? "finance.write" : kind === "quote" ? "quotes.write" : "documents.write"
+  )
   const canAssign = useCan("projects.write") && kind !== "credit_note" && projects.length > 0
   const [q, setQ] = React.useState(search.q ?? "")
   const label = KIND_LABELS[kind]

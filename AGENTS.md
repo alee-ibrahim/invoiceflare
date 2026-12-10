@@ -62,7 +62,12 @@ easy to break.
 - **Every server function goes through `secure(context, business, permission, …)`** (or
   `secureInstall` for install-level calls) in `src/functions/core.ts`, with a permission from
   `src/lib/roles.ts`. test/server/roles.test.ts
-  fails if one doesn't. Non-function routes (`/b/<slug>/_pdf`, `_attachment(s)`, `_logo`, `_statement`,
+  fails if one doesn't. Permissions are checked against the actor's `level`: the role, or
+  `quotes` for a quotes-only staff membership (`memberships.quotes_only`). That level has only
+  `app.read`, `quotes.read`, `quotes.write` and `customers.create`; anything reading other records
+  needs `records.read`, and a function that takes a document id checks its kind
+  (`authorizeDocumentRead`, `authorizeWrite`). test/server/quotes-only.test.ts lists every
+  function the level can reach. Non-function routes (`/b/<slug>/_pdf`, `_attachment(s)`, `_logo`, `_statement`,
   `_export`) check membership and their own permission in `src/server/routes.ts`.
 - **Access authenticates; memberships authorize.** `src/server/auth.ts` verifies the Access
   JWT (fail closed; per-hostname team and AUD for businesses' own domains); `resolvePerson` and

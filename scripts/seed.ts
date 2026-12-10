@@ -78,7 +78,12 @@ const contact = (
 interface Profile {
   slug: string
   settings: BusinessInput
-  members: Array<{ email: string; name: string; role: "accountant" | "staff" }>
+  members: Array<{
+    email: string
+    name: string
+    role: "accountant" | "staff"
+    quotesOnly?: boolean
+  }>
   customers: Array<{
     name: string
     tin: string
@@ -171,6 +176,7 @@ const PROFILES: Array<Profile> = [
     members: [
       { email: "accounts@example.com", name: "Mariyam (Accounts)", role: "accountant" },
       { email: "sales@example.com", name: "Ibrahim (Sales)", role: "staff" },
+      { email: "quotes@example.com", name: "Aishath (Quotes)", role: "staff", quotesOnly: true },
     ],
     customers: [
       {

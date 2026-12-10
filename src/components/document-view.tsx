@@ -80,7 +80,16 @@ export function DocumentView({
   const navigate = useNavigate()
   const timeZone = useTimeZone()
   const { run, busy } = useAction()
-  const canWrite = useCan(doc.kind === "credit_note" ? "finance.write" : "documents.write")
+  const canWrite = useCan(
+    doc.kind === "credit_note"
+      ? "finance.write"
+      : doc.kind === "quote"
+        ? "quotes.write"
+        : "documents.write"
+  )
+  // Quotes-only staff can't convert quotes or open invoices.
+  const canInvoice = useCan("documents.write")
+  const canRecords = useCan("records.read")
   const canFinance = useCan("finance.write")
   const canDelete = useCan("delete")
   const [sending, setSending] = React.useState(false)
@@ -131,7 +140,7 @@ export function DocumentView({
           Record payment
         </Button>
       )
-    if (doc.kind === "quote" && !doc.convertedInvoice && doc.status !== "declined")
+    if (canInvoice && doc.kind === "quote" && !doc.convertedInvoice && doc.status !== "declined")
       return (
         <Button
           disabled={busy}
@@ -412,14 +421,18 @@ export function DocumentView({
                   <Row
                     label="Invoice"
                     value={
-                      <Link
-                        from="/b/$business"
-                        to="/b/$business/invoices/$id"
-                        params={{ id: doc.convertedInvoice.id }}
-                        className="underline underline-offset-4"
-                      >
-                        {doc.convertedInvoice.number ?? "Draft"}
-                      </Link>
+                      canRecords ? (
+                        <Link
+                          from="/b/$business"
+                          to="/b/$business/invoices/$id"
+                          params={{ id: doc.convertedInvoice.id }}
+                          className="underline underline-offset-4"
+                        >
+                          {doc.convertedInvoice.number ?? "Draft"}
+                        </Link>
+                      ) : (
+                        (doc.convertedInvoice.number ?? "Draft")
+                      )
                     }
                   />
                 )}

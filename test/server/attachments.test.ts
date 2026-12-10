@@ -111,6 +111,7 @@ const actor = (s: Scope, role: Role, email = `${role}@example.com`) => ({
   email,
   isAdmin: false,
   role,
+  level: role,
   bid: s.bid,
 })
 
