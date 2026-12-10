@@ -59,7 +59,7 @@ export function defaultMail(
   const lines = [`Dear ${doc.customerName},`]
   if (doc.kind === "invoice") {
     lines.push(
-      `Please find attached tax invoice ${number} for ${formatMoney(doc.total, doc.currency)}${doc.dueDate ? `, due on ${formatDay(doc.dueDate)}` : ""}.`
+      `Please find attached ${business.gstRegistered ? "tax invoice" : "invoice"} ${number} for ${formatMoney(doc.total, doc.currency)}${doc.dueDate ? `, due on ${formatDay(doc.dueDate)}` : ""}.`
     )
   } else if (doc.kind === "quote") {
     lines.push(
