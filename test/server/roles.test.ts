@@ -54,6 +54,7 @@ const invoiceInput = (customerId: string) => ({
 const actor = (role: "owner" | "accountant" | "staff") => ({
   email: `${role}@x.mv`,
   role,
+  level: role,
   isAdmin: false,
   bid: "b1",
 })
@@ -73,6 +74,10 @@ describe("permission matrix", () => {
   it("lets staff write quotes, invoices, expenses and customers, but not report or delete", () => {
     for (const p of [
       "app.read",
+      "records.read",
+      "quotes.read",
+      "quotes.write",
+      "customers.create",
       "documents.write",
       "expenses.write",
       "customers.write",
@@ -148,7 +153,7 @@ describe("server functions", () => {
     expect(permissionOf("deleteRecurringFn")).toBe("delete")
     expect(permissionOf("deleteAttachmentFn")).toBe("delete")
     expect(permissionOf("updateAttachmentFn")).toBe("attachments.write")
-    expect(permissionOf("listAttachmentsFn")).toBe("app.read")
+    expect(permissionOf("listAttachmentsFn")).toBe("quotes.read")
     expect(permissionOf("voidDocumentFn")).toBe("finance.write")
     expect(permissionOf("recordPaymentFn")).toBe("finance.write")
     expect(permissionOf("dashboardFn")).toBe("reports.read")
@@ -170,7 +175,7 @@ describe("server functions", () => {
   it("show project money only to those who may read reports", () => {
     for (const name of ["listProjectsFn", "getProjectFn"]) {
       const d = declarations.find((x) => nameOf(x) === name)
-      expect(d, name).toMatch(/can\(call\.actor\.role, "reports\.read"\)/)
+      expect(d, name).toMatch(/can\(call\.actor\.level, "reports\.read"\)/)
     }
   })
 

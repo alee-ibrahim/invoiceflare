@@ -35,7 +35,7 @@ import {
 } from "@/components/ui/sidebar"
 import { useAppInfo } from "@/hooks/use-app-info"
 import type { Permission } from "@/lib/roles"
-import { ROLE_LABELS } from "@/lib/roles"
+import { LEVEL_LABELS } from "@/lib/roles"
 
 interface NavItem {
   to: string
@@ -53,14 +53,14 @@ const NAV: Array<{ label: string; items: Array<NavItem> }> = [
         to: "/b/$business",
         label: "Dashboard",
         icon: LayoutDashboardIcon,
-        permission: "app.read",
+        permission: "records.read",
         exact: true,
       },
       {
         to: "/b/$business/projects",
         label: "Projects",
         icon: FolderKanbanIcon,
-        permission: "app.read",
+        permission: "records.read",
       },
     ],
   },
@@ -71,44 +71,54 @@ const NAV: Array<{ label: string; items: Array<NavItem> }> = [
         to: "/b/$business/invoices",
         label: "Invoices",
         icon: FileTextIcon,
-        permission: "app.read",
+        permission: "records.read",
       },
-      { to: "/b/$business/quotes", label: "Quotes", icon: ScrollTextIcon, permission: "app.read" },
+      {
+        to: "/b/$business/quotes",
+        label: "Quotes",
+        icon: ScrollTextIcon,
+        permission: "quotes.read",
+      },
       {
         to: "/b/$business/credit-notes",
         label: "Credit notes",
         icon: FileMinusIcon,
-        permission: "app.read",
+        permission: "records.read",
       },
       {
         to: "/b/$business/payments",
         label: "Payments",
         icon: BanknoteIcon,
-        permission: "app.read",
+        permission: "records.read",
       },
       {
         to: "/b/$business/customers",
         label: "Customers",
         icon: UsersRoundIcon,
-        permission: "app.read",
+        permission: "records.read",
       },
       {
         to: "/b/$business/products",
         label: "Products",
         icon: PackageIcon,
-        permission: "app.read",
+        permission: "records.read",
       },
     ],
   },
   {
     label: "Spending",
     items: [
-      { to: "/b/$business/expenses", label: "Expenses", icon: ReceiptIcon, permission: "app.read" },
+      {
+        to: "/b/$business/expenses",
+        label: "Expenses",
+        icon: ReceiptIcon,
+        permission: "records.read",
+      },
       {
         to: "/b/$business/recurring",
         label: "Recurring",
         icon: RepeatIcon,
-        permission: "app.read",
+        permission: "records.read",
       },
     ],
   },
@@ -213,7 +223,7 @@ export function AppSidebar() {
       <SidebarFooter>
         <div className="grid min-w-0 px-2 py-1 text-xs leading-tight group-data-[collapsible=icon]:hidden">
           <span className="truncate font-medium">{info.user}</span>
-          <span className="text-muted-foreground">{ROLE_LABELS[info.role]}</span>
+          <span className="text-muted-foreground">{LEVEL_LABELS[info.level]}</span>
         </div>
       </SidebarFooter>
       <SidebarRail />

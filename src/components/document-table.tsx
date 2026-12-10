@@ -9,6 +9,7 @@ import { Money } from "@/components/money"
 import { SelectAllHeader, SelectCell } from "@/components/project-select"
 import { StatusBadge } from "@/components/status-badge"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { useCan } from "@/hooks/use-app-info"
 import { formatDay } from "@/lib/dates"
 import type { DocumentKind } from "@/lib/status"
 import { KIND_LABELS } from "@/lib/status"
@@ -48,7 +49,13 @@ export function DocumentLink({ doc }: { doc: Pick<DocumentSummary, "id" | "kind"
   )
 }
 
-function columnsFor(kind: DocumentKind, compact: boolean, selectable: boolean) {
+/** `customerLinks`: whether customers' pages may be opened (quotes-only staff can't). */
+function columnsFor(
+  kind: DocumentKind,
+  compact: boolean,
+  selectable: boolean,
+  customerLinks: boolean
+) {
   return helper.columns([
     ...(selectable
       ? [
@@ -70,17 +77,22 @@ function columnsFor(kind: DocumentKind, compact: boolean, selectable: boolean) {
     }),
     helper.accessor("customerName", {
       header: "Customer",
-      cell: (info) => (
-        <Link
-          from="/b/$business"
-          to="/b/$business/customers/$id"
-          params={{ id: info.row.original.customerId }}
-          className="truncate underline-offset-4 hover:underline"
-          title={info.getValue()}
-        >
-          {info.getValue()}
-        </Link>
-      ),
+      cell: (info) =>
+        customerLinks ? (
+          <Link
+            from="/b/$business"
+            to="/b/$business/customers/$id"
+            params={{ id: info.row.original.customerId }}
+            className="truncate underline-offset-4 hover:underline"
+            title={info.getValue()}
+          >
+            {info.getValue()}
+          </Link>
+        ) : (
+          <span className="truncate" title={info.getValue()}>
+            {info.getValue()}
+          </span>
+        ),
     }),
     helper.accessor("issueDate", {
       header: "Date",
@@ -165,9 +177,10 @@ export function DocumentTable({
   selectable?: boolean
   empty?: React.ReactNode
 }) {
+  const customerLinks = useCan("records.read")
   const columns = React.useMemo(
-    () => columnsFor(kind, compact, selectable),
-    [kind, compact, selectable]
+    () => columnsFor(kind, compact, selectable, customerLinks),
+    [kind, compact, selectable, customerLinks]
   )
   const table = useTable({ features, columns, data: rows, getRowId: (d) => d.id })
   return (

@@ -30,13 +30,22 @@ import {
 } from "@/components/ui/dialog"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { listMembersFn, removeMemberFn, retryAccessSyncFn, saveMemberFn } from "@/functions"
 import { useAppInfo, useBusiness } from "@/hooks/use-app-info"
 import { warnIfAccessFailed } from "@/lib/access-toast"
 import type { Role } from "@/lib/roles"
-import { ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/roles"
+import {
+  LEVEL_LABELS,
+  QUOTES_ONLY_DESCRIPTION,
+  ROLES,
+  ROLE_DESCRIPTIONS,
+  ROLE_LABELS,
+  levelOf,
+} from "@/lib/roles"
 import type { MemberAccess } from "@/server/access-sync"
 import type { Member } from "@/server/users"
 
@@ -136,7 +145,7 @@ const columns = helper.columns([
           i.getValue() === "owner" ? "info" : i.getValue() === "accountant" ? "success" : "neutral"
         }
       >
-        {ROLE_LABELS[i.getValue()]}
+        {LEVEL_LABELS[levelOf(i.getValue(), i.row.original.quotesOnly)]}
       </ToneBadge>
     ),
   }),
@@ -241,13 +250,17 @@ function UsersPage() {
           <CardTitle>Roles</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="grid gap-2 text-sm sm:grid-cols-3">
+          <dl className="grid gap-2 text-sm sm:grid-cols-2 xl:grid-cols-4">
             {ROLES.map((r) => (
               <div key={r}>
                 <dt className="font-medium">{ROLE_LABELS[r]}</dt>
                 <dd className="text-muted-foreground">{ROLE_DESCRIPTIONS[r]}</dd>
               </div>
             ))}
+            <div>
+              <dt className="font-medium">{LEVEL_LABELS.quotes}</dt>
+              <dd className="text-muted-foreground">{QUOTES_ONLY_DESCRIPTION}</dd>
+            </div>
           </dl>
         </CardContent>
       </Card>
@@ -291,6 +304,7 @@ function UserDialogBody({
   const [email, setEmail] = React.useState(user?.email ?? "")
   const [name, setName] = React.useState(user?.name ?? "")
   const [role, setRole] = React.useState<Role>(user?.role ?? "staff")
+  const [quotesOnly, setQuotesOnly] = React.useState(user?.quotesOnly ?? false)
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
@@ -329,8 +343,20 @@ function UserDialogBody({
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-            <FieldDescription>{ROLE_DESCRIPTIONS[role]}</FieldDescription>
+            <FieldDescription>
+              {role === "staff" && quotesOnly ? QUOTES_ONLY_DESCRIPTION : ROLE_DESCRIPTIONS[role]}
+            </FieldDescription>
           </Field>
+          {role === "staff" && (
+            <div className="flex min-h-11 items-center gap-2">
+              <Checkbox
+                id="u-quotes-only"
+                checked={quotesOnly}
+                onCheckedChange={(c) => setQuotesOnly(c === true)}
+              />
+              <Label htmlFor="u-quotes-only">Quotes only</Label>
+            </div>
+          )}
         </FieldGroup>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -342,7 +368,15 @@ function UserDialogBody({
               const ok = await run(
                 () =>
                   saveMemberFn({
-                    data: { business, member: { email: email.trim(), name: name.trim(), role } },
+                    data: {
+                      business,
+                      member: {
+                        email: email.trim(),
+                        name: name.trim(),
+                        role,
+                        quotesOnly: role === "staff" && quotesOnly,
+                      },
+                    },
                   }),
                 "Saved"
               )

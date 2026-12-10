@@ -26,12 +26,12 @@ import { gstReturn } from "./reports"
 import type { AppEnv } from "./send"
 import { pdfAssets, pdfFilename, renderDocumentPdf } from "./send"
 import type { Actor } from "./users"
-import { forbidden } from "./users"
+import { authorizeAttachmentsRead, authorizeDocumentRead, forbidden } from "./users"
 
 const ID = "([A-Za-z0-9_-]{6,64})"
 
 function need(actor: Actor, permission: Permission) {
-  if (!can(actor.role, permission)) throw forbidden()
+  if (!can(actor.level, permission)) throw forbidden()
 }
 
 /**
@@ -92,8 +92,9 @@ export async function handleConsoleRoute(
   try {
     let m = new RegExp(`^/_pdf/${ID}$`).exec(path)
     if (m && get) {
-      need(actor, "app.read")
+      need(actor, "quotes.read")
       const doc = await getDocument(s, m[1]!)
+      authorizeDocumentRead(actor, doc.kind)
       const business = await getBusiness(s)
       const pdf = await renderDocumentPdf(env, doc, business)
       return fileResponse(pdf, "application/pdf", pdfFilename(business, doc), download, {
@@ -122,8 +123,9 @@ export async function handleConsoleRoute(
 
     m = new RegExp(`^/_original/${ID}$`).exec(path)
     if (m && get) {
-      need(actor, "app.read")
+      need(actor, "quotes.read")
       const row = await getDocumentRow(s, m[1]!)
+      authorizeDocumentRead(actor, row.kind)
       const object = row.original_key ? await env.FILES.get(row.original_key) : null
       if (!object) throw notFound("The original file")
       return fileResponse(
@@ -137,8 +139,9 @@ export async function handleConsoleRoute(
 
     m = new RegExp(`^/_attachment/${ID}$`).exec(path)
     if (m && get) {
-      need(actor, "app.read")
+      need(actor, "quotes.read")
       const row = await getAttachmentRow(s, m[1]!)
+      await authorizeAttachmentsRead(s, actor, row.entity_type, row.entity_id)
       const object = await env.FILES.get(row.r2_key)
       if (!object) throw notFound("That file")
       // Sniffed on upload; a PDF opens inline, an image is sandboxed like any upload.
@@ -180,7 +183,7 @@ export async function handleConsoleRoute(
     // Older links to an expense's receipt: its first attachment.
     m = new RegExp(`^/_receipt/${ID}$`).exec(path)
     if (m && get) {
-      need(actor, "app.read")
+      need(actor, "records.read")
       const row = await s.db
         .prepare(
           `SELECT id FROM attachments WHERE business_id = ? AND entity_type = 'expense' AND entity_id = ?

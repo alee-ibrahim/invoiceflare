@@ -20,7 +20,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { createDocumentFn, issueDocumentFn, openInvoicesFn, updateDocumentFn } from "@/functions"
-import { useAppInfo, useBusiness } from "@/hooks/use-app-info"
+import { useAppInfo, useBusiness, useCan } from "@/hooks/use-app-info"
 import { addDays, formatDay } from "@/lib/dates"
 import { RATE_PRESETS } from "@/lib/mira"
 import {
@@ -138,6 +138,7 @@ export function DocumentEditor({
 }) {
   const business = useBusiness()
   const info = useAppInfo()
+  const canAddCustomer = useCan("customers.create")
   const navigate = useNavigate()
   const router = useRouter()
   const label = KIND_LABELS[kind]
@@ -392,21 +393,23 @@ export function DocumentEditor({
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      aria-label="New customer"
-                      nativeButton={false}
-                      render={
-                        <Link
-                          from="/b/$business"
-                          to="/b/$business/customers/new"
-                          search={{ back: kind }}
-                        />
-                      }
-                    >
-                      <UserPlusIcon />
-                    </Button>
+                    {canAddCustomer && (
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        aria-label="New customer"
+                        nativeButton={false}
+                        render={
+                          <Link
+                            from="/b/$business"
+                            to="/b/$business/customers/new"
+                            search={{ back: kind }}
+                          />
+                        }
+                      >
+                        <UserPlusIcon />
+                      </Button>
+                    )}
                   </div>
                   {errors.customer && (
                     <FieldDescription className="text-destructive">

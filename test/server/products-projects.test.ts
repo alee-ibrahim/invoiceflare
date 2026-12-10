@@ -418,7 +418,7 @@ describe("roles", () => {
       (await handleConsoleRoute(
         new Request(`https://app.example.com/b/alpha${path}${query}`),
         env,
-        { email: `${role}@example.com`, isAdmin: false, role, bid: a.bid },
+        { email: `${role}@example.com`, isAdmin: false, role, level: role, bid: a.bid },
         path
       ))!
     expect((await get("staff", `/_export/project/${p}.csv`)).status).toBe(403)

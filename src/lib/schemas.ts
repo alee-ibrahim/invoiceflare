@@ -354,6 +354,8 @@ export const memberSchema = z.object({
   email: emailSchema.transform((e) => e.toLowerCase()),
   name: text(120).default(""),
   role: z.enum(ROLES),
+  /** Staff only: narrows the membership to quotes (src/lib/roles.ts). */
+  quotesOnly: z.boolean().default(false),
 })
 export type MemberInput = z.infer<typeof memberSchema>
 

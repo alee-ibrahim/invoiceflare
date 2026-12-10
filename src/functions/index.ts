@@ -8,6 +8,7 @@ import { z } from "zod"
 import { IMPORT_TYPES } from "@/lib/imports"
 import { PERMISSIONS, can } from "@/lib/roles"
 import type { Permission } from "@/lib/roles"
+import type { DocumentKind } from "@/lib/status"
 import {
   KIND_PARAM,
   businessSchema,
@@ -66,6 +67,7 @@ import {
   duplicateDocument,
   ensureShareToken,
   getDocument,
+  getDocumentRow,
   issueDocument,
   listDocuments,
   openInvoices,
@@ -125,6 +127,9 @@ import {
   shareUrl,
 } from "@/server/send"
 import {
+  authorize,
+  authorizeAttachmentsRead,
+  authorizeDocumentRead,
   listAdmins,
   listMembers,
   myBusinesses,
@@ -132,13 +137,24 @@ import {
   saveMember,
   setAdmin,
 } from "@/server/users"
+import type { Call } from "./core"
 import { appEnv, secure, secureInstall } from "./core"
 
 /** Every business call names its business; membership is checked by `secure`. */
 const biz = z.object({ business: slugSchema })
 const byId = biz.extend({ id: idSchema })
-const forbidStaff = (role: string) => {
-  if (role === "staff") throw new AppError(403, "FORBIDDEN", "Your role does not allow that.")
+/**
+ * Writing a document, past the `quotes.write` that `secure` checked: a quote
+ * needs nothing more, an invoice `documents.write`, a credit note
+ * `creditNote` (`finance.write` unless the call says otherwise).
+ */
+const authorizeWrite = (
+  call: Call,
+  kind: DocumentKind,
+  creditNote: Permission = "finance.write"
+) => {
+  if (kind === "invoice") authorize(call.actor, "documents.write")
+  else if (kind === "credit_note") authorize(call.actor, creditNote)
 }
 
 /* Install */
@@ -239,12 +255,13 @@ export const getAppInfo = createServerFn({ method: "GET" })
     secure(context, data.business, "app.read", async (call) => {
       const business = await getBusiness(call.s)
       const permissions = Object.fromEntries(
-        (Object.keys(PERMISSIONS) as Array<Permission>).map((p) => [p, can(call.actor.role, p)])
+        (Object.keys(PERMISSIONS) as Array<Permission>).map((p) => [p, can(call.actor.level, p)])
       ) as Record<Permission, boolean>
       return {
         user: call.actor.email,
         isAdmin: call.actor.isAdmin,
         role: call.actor.role,
+        level: call.actor.level,
         permissions,
         business: {
           slug: business.slug,
@@ -281,19 +298,19 @@ export const listCustomersFn = createServerFn({ method: "GET" })
     })
   )
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => listCustomers(call.s, data))
+    secure(context, data.business, "records.read", (call) => listCustomers(call.s, data))
   )
 
 export const customerOptionsFn = createServerFn({ method: "GET" })
   .validator(biz)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => customerOptions(call.s))
+    secure(context, data.business, "quotes.read", (call) => customerOptions(call.s))
   )
 
 export const getCustomerFn = createServerFn({ method: "GET" })
   .validator(byId)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", async (call) => {
+    secure(context, data.business, "records.read", async (call) => {
       const customer = await getCustomer(call.s, data.id)
       const [invoices, quotes] = await Promise.all([
         listDocuments(call.s, "invoice", { customer: data.id, page: 1 }, 50),
@@ -306,7 +323,7 @@ export const getCustomerFn = createServerFn({ method: "GET" })
 export const createCustomerFn = createServerFn({ method: "POST" })
   .validator(biz.extend({ customer: customerSchema }))
   .handler(({ context, data }) =>
-    secure(context, data.business, "customers.write", async (call) => {
+    secure(context, data.business, "customers.create", async (call) => {
       return (await createCustomer(call.s, data.customer, call.by)).id
     })
   )
@@ -389,14 +406,17 @@ export const listDocumentsFn = createServerFn({ method: "GET" })
   .validator(documentsSearchSchema.extend({ business: slugSchema, kind: KIND_PARAM }))
   .handler(({ context, data }) => {
     const { kind, business, ...search } = data
-    return secure(context, business, "app.read", (call) => listDocuments(call.s, kind, search))
+    return secure(context, business, kind === "quote" ? "quotes.read" : "records.read", (call) =>
+      listDocuments(call.s, kind, search)
+    )
   })
 
 export const getDocumentFn = createServerFn({ method: "GET" })
   .validator(byId)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", async (call) => {
+    secure(context, data.business, "quotes.read", async (call) => {
       const doc = await getDocument(call.s, data.id)
+      authorizeDocumentRead(call.actor, doc.kind)
       const business = await getBusiness(call.s)
       return {
         doc,
@@ -410,21 +430,17 @@ export const getDocumentFn = createServerFn({ method: "GET" })
 export const createDocumentFn = createServerFn({ method: "POST" })
   .validator(biz.extend({ kind: KIND_PARAM, document: documentSchema }))
   .handler(({ context, data }) =>
-    secure(
-      context,
-      data.business,
-      data.kind === "credit_note" ? "finance.write" : "documents.write",
-      (call) => createDocument(call.s, data.kind, data.document, call.by)
-    )
+    secure(context, data.business, "quotes.write", (call) => {
+      authorizeWrite(call, data.kind)
+      return createDocument(call.s, data.kind, data.document, call.by)
+    })
   )
 
 export const updateDocumentFn = createServerFn({ method: "POST" })
   .validator(byId.extend({ document: documentSchema }))
   .handler(({ context, data }) =>
-    secure(context, data.business, "documents.write", async (call) => {
-      const doc = await getDocument(call.s, data.id)
-      // Staff may write quotes and invoices, not credit notes.
-      if (doc.kind === "credit_note") forbidStaff(call.actor.role)
+    secure(context, data.business, "quotes.write", async (call) => {
+      authorizeWrite(call, (await getDocumentRow(call.s, data.id)).kind)
       await updateDocument(call.s, data.id, data.document, call.by)
     })
   )
@@ -432,9 +448,8 @@ export const updateDocumentFn = createServerFn({ method: "POST" })
 export const issueDocumentFn = createServerFn({ method: "POST" })
   .validator(byId)
   .handler(({ context, data }) =>
-    secure(context, data.business, "documents.write", async (call) => {
-      const doc = await getDocument(call.s, data.id)
-      if (doc.kind === "credit_note") forbidStaff(call.actor.role)
+    secure(context, data.business, "quotes.write", async (call) => {
+      authorizeWrite(call, (await getDocumentRow(call.s, data.id)).kind)
       await issueDocument(call.s, data.id, call.by, await call.today())
     })
   )
@@ -442,7 +457,8 @@ export const issueDocumentFn = createServerFn({ method: "POST" })
 export const setQuoteStatusFn = createServerFn({ method: "POST" })
   .validator(byId.extend({ status: z.enum(["accepted", "declined", "sent"]) }))
   .handler(({ context, data }) =>
-    secure(context, data.business, "documents.write", (call) =>
+    // setQuoteStatus refuses anything but a quote.
+    secure(context, data.business, "quotes.write", (call) =>
       setQuoteStatus(call.s, data.id, data.status, call.by)
     )
   )
@@ -459,9 +475,11 @@ export const convertQuoteFn = createServerFn({ method: "POST" })
 export const duplicateDocumentFn = createServerFn({ method: "POST" })
   .validator(byId)
   .handler(({ context, data }) =>
-    secure(context, data.business, "documents.write", async (call) =>
-      duplicateDocument(call.s, data.id, call.by, await call.today())
-    )
+    secure(context, data.business, "quotes.write", async (call) => {
+      // A credit note is copied to a new invoice.
+      authorizeWrite(call, (await getDocumentRow(call.s, data.id)).kind, "documents.write")
+      return duplicateDocument(call.s, data.id, call.by, await call.today())
+    })
   )
 
 export const voidDocumentFn = createServerFn({ method: "POST" })
@@ -483,25 +501,26 @@ export const deleteDocumentFn = createServerFn({ method: "POST" })
 export const shareDocumentFn = createServerFn({ method: "POST" })
   .validator(byId)
   .handler(({ context, data }) =>
-    secure(context, data.business, "documents.write", async (call) =>
-      shareUrl(await call.origin(), await ensureShareToken(call.s, data.id))
-    )
+    secure(context, data.business, "quotes.write", async (call) => {
+      authorizeWrite(call, (await getDocumentRow(call.s, data.id)).kind, "documents.write")
+      return shareUrl(await call.origin(), await ensureShareToken(call.s, data.id))
+    })
   )
 
 export const unshareDocumentFn = createServerFn({ method: "POST" })
   .validator(byId)
   .handler(({ context, data }) =>
-    secure(context, data.business, "documents.write", (call) =>
-      revokeShareToken(call.s, data.id, call.by)
-    )
+    secure(context, data.business, "quotes.write", async (call) => {
+      authorizeWrite(call, (await getDocumentRow(call.s, data.id)).kind, "documents.write")
+      return revokeShareToken(call.s, data.id, call.by)
+    })
   )
 
 export const sendDocumentFn = createServerFn({ method: "POST" })
   .validator(sendSchema.extend({ business: slugSchema }))
   .handler(({ context, data }) =>
-    secure(context, data.business, "documents.write", async (call) => {
-      const doc = await getDocument(call.s, data.id)
-      if (doc.kind === "credit_note") forbidStaff(call.actor.role)
+    secure(context, data.business, "quotes.write", async (call) => {
+      authorizeWrite(call, (await getDocumentRow(call.s, data.id)).kind)
       await sendDocument(call.env, call.s, data, call.by, await call.today(), await call.origin())
     })
   )
@@ -509,7 +528,7 @@ export const sendDocumentFn = createServerFn({ method: "POST" })
 export const openInvoicesFn = createServerFn({ method: "GET" })
   .validator(biz.extend({ customerId: idSchema.optional() }))
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => openInvoices(call.s, data.customerId))
+    secure(context, data.business, "records.read", (call) => openInvoices(call.s, data.customerId))
   )
 
 /* Payments */
@@ -519,7 +538,7 @@ export const listPaymentsFn = createServerFn({ method: "GET" })
     biz.extend({ q: z.string().max(200).optional(), page: z.number().int().min(1).default(1) })
   )
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => listPayments(call.s, data))
+    secure(context, data.business, "records.read", (call) => listPayments(call.s, data))
   )
 
 export const recordPaymentFn = createServerFn({ method: "POST" })
@@ -543,19 +562,19 @@ export const deletePaymentFn = createServerFn({ method: "POST" })
 export const listExpensesFn = createServerFn({ method: "GET" })
   .validator(expensesSearchSchema.extend({ business: slugSchema }))
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => listExpenses(call.s, data))
+    secure(context, data.business, "records.read", (call) => listExpenses(call.s, data))
   )
 
 export const getExpenseFn = createServerFn({ method: "GET" })
   .validator(byId)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => getExpense(call.s, data.id))
+    secure(context, data.business, "records.read", (call) => getExpense(call.s, data.id))
   )
 
 export const expenseCategoriesFn = createServerFn({ method: "GET" })
   .validator(biz)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => expenseCategories(call.s))
+    secure(context, data.business, "records.read", (call) => expenseCategories(call.s))
   )
 
 export const createExpenseFn = createServerFn({ method: "POST" })
@@ -587,21 +606,21 @@ export const deleteExpenseFn = createServerFn({ method: "POST" })
 export const listProductsFn = createServerFn({ method: "GET" })
   .validator(productsSearchSchema.extend({ business: slugSchema }))
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => listProducts(call.s, data))
+    secure(context, data.business, "records.read", (call) => listProducts(call.s, data))
   )
 
 /** Active products, for the line editor's picker. */
 export const productOptionsFn = createServerFn({ method: "GET" })
   .validator(biz)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => productOptions(call.s))
+    secure(context, data.business, "quotes.read", (call) => productOptions(call.s))
   )
 
 /** What the document and schedule editors pick from: customers, products and projects. */
 export const editorOptionsFn = createServerFn({ method: "GET" })
   .validator(biz)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", async (call) => {
+    secure(context, data.business, "quotes.read", async (call) => {
       const [customers, products, projects] = await Promise.all([
         customerOptions(call.s),
         productOptions(call.s),
@@ -647,15 +666,15 @@ export const backfillProductsFn = createServerFn({ method: "POST" })
 export const listProjectsFn = createServerFn({ method: "GET" })
   .validator(projectsSearchSchema.extend({ business: slugSchema }))
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) =>
-      listProjects(call.s, data, can(call.actor.role, "reports.read"))
+    secure(context, data.business, "records.read", (call) =>
+      listProjects(call.s, data, can(call.actor.level, "reports.read"))
     )
   )
 
 export const projectOptionsFn = createServerFn({ method: "GET" })
   .validator(biz)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => projectOptions(call.s))
+    secure(context, data.business, "quotes.read", (call) => projectOptions(call.s))
   )
 
 export const getProjectFn = createServerFn({ method: "GET" })
@@ -665,12 +684,12 @@ export const getProjectFn = createServerFn({ method: "GET" })
       .refine((d) => !d.from || !d.to || d.from <= d.to, "The range ends before it starts.")
   )
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", async (call) => ({
+    secure(context, data.business, "records.read", async (call) => ({
       project: await getProject(
         call.s,
         data.id,
         { from: data.from, to: data.to },
-        can(call.actor.role, "reports.read")
+        can(call.actor.level, "reports.read")
       ),
       customers: await customerOptions(call.s),
     }))
@@ -720,9 +739,11 @@ const attachmentOf = biz.extend({ entityType: z.enum(ATTACHMENT_ENTITIES), entit
 export const listAttachmentsFn = createServerFn({ method: "GET" })
   .validator(attachmentOf)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) =>
-      listAttachments(call.s, data.entityType, data.entityId)
-    )
+    secure(context, data.business, "quotes.read", async (call) => {
+      // A quote's files follow the quote; every other record's need records.read.
+      await authorizeAttachmentsRead(call.s, call.actor, data.entityType, data.entityId)
+      return listAttachments(call.s, data.entityType, data.entityId)
+    })
   )
 
 export const updateAttachmentFn = createServerFn({ method: "POST" })
@@ -757,13 +778,13 @@ export const deleteAttachmentFn = createServerFn({ method: "POST" })
 export const listRecurringFn = createServerFn({ method: "GET" })
   .validator(biz)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => listRecurring(call.s))
+    secure(context, data.business, "records.read", (call) => listRecurring(call.s))
   )
 
 export const getRecurringFn = createServerFn({ method: "GET" })
   .validator(byId)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => getRecurring(call.s, data.id))
+    secure(context, data.business, "records.read", (call) => getRecurring(call.s, data.id))
   )
 
 export const saveRecurringFn = createServerFn({ method: "POST" })
@@ -800,7 +821,7 @@ export const dashboardFn = createServerFn({ method: "GET" })
 export const homeFn = createServerFn({ method: "GET" })
   .validator(biz)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", async (call) => {
+    secure(context, data.business, "records.read", async (call) => {
       const [invoices, quotes, drafts] = await Promise.all([
         listDocuments(call.s, "invoice", { page: 1 }, 6),
         listDocuments(call.s, "quote", { page: 1, status: "sent" }, 6),
@@ -873,7 +894,7 @@ export const incomeTaxFn = createServerFn({ method: "GET" })
 export const getBusinessFn = createServerFn({ method: "GET" })
   .validator(biz)
   .handler(({ context, data }) =>
-    secure(context, data.business, "app.read", (call) => getBusiness(call.s))
+    secure(context, data.business, "records.read", (call) => getBusiness(call.s))
   )
 
 export const saveBusinessFn = createServerFn({ method: "POST" })

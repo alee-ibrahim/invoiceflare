@@ -1,4 +1,4 @@
-import { Link, createFileRoute } from "@tanstack/react-router"
+import { Link, createFileRoute, redirect } from "@tanstack/react-router"
 import { cn } from "cn"
 import {
   AlertTriangleIcon,
@@ -42,7 +42,11 @@ import { periodLabel } from "@/lib/mira"
 import type { UnpaidInvoice } from "@/server/reports"
 
 export const Route = createFileRoute("/b/$business/")({
-  loader: async ({ params }) => {
+  loader: async ({ params, parentMatchPromise }) => {
+    // Quotes-only staff have no dashboard: their start page is the quotes.
+    const parent = await parentMatchPromise
+    if (parent.loaderData && !parent.loaderData.permissions["records.read"])
+      throw redirect({ to: "/b/$business/quotes", params })
     const data = { business: params.business }
     const [home, figures] = await Promise.all([
       homeFn({ data }),
