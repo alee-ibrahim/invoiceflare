@@ -170,6 +170,13 @@ EOF
 | `EMAIL_SECRETS_KEY`                                         | Optional. A long random secret that encrypts businesses' SMTP passwords; needed for the SMTP provider.           |
 | `CF_ACCOUNT_ID`, `CF_ACCESS_API_TOKEN`, `CF_ACCESS_APP_IDS` | Optional. Keep Access in step with the members; see [below](#keep-access-in-step-with-the-members).              |
 
+`SHARED_PROJECTS` (optional) lists project ids, comma-separated, that another Worker on the same
+account may read over a service binding to the `ProjectFeed` entrypoint
+(`{ "binding": "INVOICEFLARE", "service": "invoiceflare", "entrypoint": "ProjectFeed" }`, then
+`await env.INVOICEFLARE.project(id)`): the project with its figures, invoices, payments, expenses
+and months, amounts in minor units. A service binding is never reachable from the internet, and
+projects not listed answer "not found".
+
 Deploys never touch them (`keep_vars`, and no `vars` block in `wrangler.jsonc`). Until
 `ACCESS_TEAM` and `ACCESS_AUD` are set, the app lets no one in.
 

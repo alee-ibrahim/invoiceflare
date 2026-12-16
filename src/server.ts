@@ -11,6 +11,7 @@
  * and receipt, is served only after its Access JWT has been verified here and
  * the person has been found in the users table.
  */
+import { WorkerEntrypoint } from "cloudflare:workers"
 import handler from "@tanstack/react-start/server-entry"
 import type { Identity } from "./server/auth"
 import { authenticate } from "./server/auth"
@@ -19,6 +20,8 @@ import { runDaily } from "./server/cron"
 import { AppError, errorResponse } from "./server/errors"
 import { crossSiteRefusal } from "./server/guards"
 import { escapeHtml, htmlPage } from "./server/html"
+import { projectFeed } from "./server/project-feed"
+import type { ProjectFeed as ProjectFeedData } from "./server/project-feed"
 import { handlePublic, isPublicPath } from "./server/public"
 import { handleConsoleRoute } from "./server/routes"
 import type { AppEnv } from "./server/send"
@@ -157,3 +160,14 @@ export default {
     )
   },
 } satisfies ExportedHandler<Env>
+
+/**
+ * For other Workers on the account, over a service binding only (never the
+ * internet): the figures of a project listed in SHARED_PROJECTS.
+ * See src/server/project-feed.ts.
+ */
+export class ProjectFeed extends WorkerEntrypoint<Env> {
+  async project(projectId: string): Promise<ProjectFeedData> {
+    return projectFeed(this.env.DB, this.env, String(projectId))
+  }
+}
