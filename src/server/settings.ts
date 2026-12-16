@@ -19,6 +19,7 @@ export const SETTING_NAMES = [
   "FALLBACK_ORIGIN",
   "CF_ACCOUNT_ID",
   "CF_ACCESS_APP_IDS",
+  "SHARED_PROJECTS",
 ] as const
 
 export type SettingName = (typeof SETTING_NAMES)[number]
@@ -62,6 +63,8 @@ const DESCRIPTIONS: Record<SettingName, string> = {
     "optional: the Cloudflare account id, for keeping Access in step with members (with the <code>CF_ACCESS_API_TOKEN</code> secret).",
   CF_ACCESS_APP_IDS:
     "optional: more Access application ids (comma-separated) to attach the managed members policy to.",
+  SHARED_PROJECTS:
+    "optional: project ids (comma-separated) that Workers bound to the <code>ProjectFeed</code> entrypoint may read.",
 }
 
 /**

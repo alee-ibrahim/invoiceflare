@@ -23,6 +23,7 @@ import {
   updateProduct,
 } from "@/server/products"
 import { projectLedger } from "@/server/project-export"
+import { projectFeed } from "@/server/project-feed"
 import {
   assignProject,
   createProject,
@@ -364,6 +365,31 @@ describe("project figures", () => {
     const list = await listProjects(a, {}, false)
     expect(list.totals).toBeNull()
     expect(list.rows[0]!.figures).toBeNull()
+  })
+})
+
+describe("project feed (service binding)", () => {
+  it("serves only the projects SHARED_PROJECTS lists, with their figures", async () => {
+    const c = await customer(a)
+    const p = await project(a)
+    const inv = await invoice(a, c, [line("Cadjan", 10_000)], { projectId: p })
+    await pay(a, inv, 10_800, "2026-11-02")
+    await expense(a, 2_000, 0, "2026-11-03", p)
+    const hidden = await project(a, "Not shared")
+
+    const env = { SHARED_PROJECTS: ` x1, ${p} ` }
+    const feed = await projectFeed(bindings.db, env, p)
+    expect(feed.businessName).toBe("Alpha")
+    expect(feed.project.id).toBe(p)
+    expect(feed.project.figures!.balance).toBe(10_800 - 2_000)
+    expect(feed.project.payments).toHaveLength(1)
+    expect(feed.project.months).toHaveLength(1)
+
+    await expect(projectFeed(bindings.db, env, hidden)).rejects.toThrow(/does not exist/)
+    await expect(projectFeed(bindings.db, {}, p)).rejects.toThrow(/does not exist/)
+    await expect(projectFeed(bindings.db, { SHARED_PROJECTS: "nope" }, "nope")).rejects.toThrow(
+      /does not exist/
+    )
   })
 })
 
