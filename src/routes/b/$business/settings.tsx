@@ -12,8 +12,18 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { getBusinessFn, saveBusinessFn } from "@/functions"
 import { useAppInfo, useBusiness } from "@/hooks/use-app-info"
+import type { LogoSize } from "@/lib/design"
+import {
+  ACCENT_PRESETS,
+  LOGO_PREVIEW_HEIGHT,
+  LOGO_SIZE_LABELS,
+  hexToRgb,
+  inkOn,
+  letterheadShowsName,
+} from "@/lib/design"
 import { formatFx, parseFx } from "@/lib/money"
 import type { BusinessInput } from "@/lib/schemas"
 import { businessSchema } from "@/lib/schemas"
@@ -70,6 +80,9 @@ function SettingsPage() {
     remindersEnabled: business.remindersEnabled,
     reminderDays: business.reminderDays.join(", "),
     taxableActivityNumber: business.taxableActivityNumber,
+    docShowName: business.design.showName,
+    docLogoSize: business.design.logoSize,
+    docAccent: business.design.accent,
   }))
   const [banks, setBanks] = React.useState<Array<Bank>>(
     business.bankAccounts.map((b) => ({ ...b, key: `b${++k}` }))
@@ -259,6 +272,86 @@ function SettingsPage() {
               </div>
               <FieldDescription>
                 PNG or JPEG, up to 2 MB. Printed at the top left of documents.
+              </FieldDescription>
+            </Field>
+          </FieldGroup>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Document design</CardTitle>
+          <CardDescription>
+            The top of quotes, invoices, credit notes and statements.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup className="grid gap-4 sm:grid-cols-2">
+            <div className="flex min-h-11 items-center gap-2 sm:col-span-2">
+              <Checkbox
+                id="s-doc-name"
+                checked={form.docShowName}
+                onCheckedChange={(c) => set("docShowName", c === true)}
+              />
+              <Label htmlFor="s-doc-name">Show the business name with the logo</Label>
+            </div>
+            <Field>
+              <FieldLabel id="s-doc-size-label">Logo size</FieldLabel>
+              <ToggleGroup
+                value={[form.docLogoSize]}
+                onValueChange={(v: Array<string>) => v[0] && set("docLogoSize", v[0] as LogoSize)}
+                variant="outline"
+                aria-labelledby="s-doc-size-label"
+              >
+                {(Object.keys(LOGO_SIZE_LABELS) as Array<LogoSize>).map((size) => (
+                  <ToggleGroupItem key={size} value={size}>
+                    {LOGO_SIZE_LABELS[size]}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </Field>
+            <Field data-invalid={Boolean(errors.docAccent) || undefined}>
+              <FieldLabel htmlFor="s-doc-accent">Accent colour</FieldLabel>
+              <div className="flex items-center gap-2">
+                <NativeSelect
+                  id="s-doc-accent"
+                  className="w-full min-w-0"
+                  value={
+                    ACCENT_PRESETS.some((p) => p.value === form.docAccent)
+                      ? form.docAccent
+                      : "custom"
+                  }
+                  onChange={(e) => e.target.value !== "custom" && set("docAccent", e.target.value)}
+                >
+                  {ACCENT_PRESETS.map((p) => (
+                    <NativeSelectOption key={p.label} value={p.value}>
+                      {p.label}
+                    </NativeSelectOption>
+                  ))}
+                  <NativeSelectOption value="custom">Custom</NativeSelectOption>
+                </NativeSelect>
+                <Input
+                  type="color"
+                  aria-label="Pick a custom accent colour"
+                  className="w-14 shrink-0 p-1"
+                  value={form.docAccent || "#f3f3f3"}
+                  onChange={(e) => set("docAccent", e.target.value)}
+                />
+              </div>
+              {err("docAccent")}
+            </Field>
+            <Field className="sm:col-span-2">
+              <FieldLabel>Preview</FieldLabel>
+              <DesignPreview
+                logo={business.hasLogo ? `/b/${slug}/_logo?v=${business.updatedAt ?? 0}` : null}
+                name={form.name}
+                showName={form.docShowName}
+                logoHeight={LOGO_PREVIEW_HEIGHT[form.docLogoSize]}
+                accent={form.docAccent}
+              />
+              <FieldDescription>
+                Without a logo the name is always printed. Turn the name off when the logo already
+                spells it.
               </FieldDescription>
             </Field>
           </FieldGroup>
@@ -751,5 +844,48 @@ function SettingsPage() {
         </Button>
       </div>
     </Page>
+  )
+}
+
+/** A sketch of the document header: logo, name and the accent on a table header. */
+function DesignPreview(props: {
+  logo: string | null
+  name: string
+  showName: boolean
+  logoHeight: number
+  accent: string
+}) {
+  const accent = hexToRgb(props.accent)
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border bg-white p-3 text-neutral-900">
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        {props.logo && (
+          <img
+            src={props.logo}
+            alt=""
+            className="w-auto max-w-full object-contain"
+            style={{ height: props.logoHeight }}
+          />
+        )}
+        {letterheadShowsName(
+          { showName: props.showName, logoSize: "m", accent: "" },
+          props.logo !== null
+        ) && <div className="font-semibold">{props.name || "Your business"}</div>}
+      </div>
+      <div
+        className="flex justify-between rounded-sm bg-neutral-100 px-2 py-1.5 text-xs font-semibold text-neutral-500"
+        style={
+          accent
+            ? {
+                backgroundColor: props.accent,
+                color: inkOn(accent) === "white" ? "#fff" : "#171717",
+              }
+            : undefined
+        }
+      >
+        <span>DESCRIPTION</span>
+        <span>AMOUNT</span>
+      </div>
+    </div>
   )
 }

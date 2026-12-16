@@ -139,6 +139,9 @@ const settings = (over: Partial<BusinessInput> & Pick<BusinessInput, "name">): B
   emailReplyTo: "",
   remindersEnabled: true,
   reminderDays: "1, 7, 14, 30",
+  docShowName: true,
+  docLogoSize: "m",
+  docAccent: "",
   ...over,
 })
 

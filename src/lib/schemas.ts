@@ -360,6 +360,15 @@ export const businessSchema = z.object({
   /** "Your Taxable Activity Number" on MIRA's statements (GST registration certificate). */
   taxableActivityNumber: text(40).optional(),
   reminderDays: text(60).regex(/^\s*\d{1,3}(\s*,\s*\d{1,3})*\s*$|^$/, "Days, comma separated."),
+  /** Document design (src/lib/design.ts). */
+  docShowName: z.boolean().default(true),
+  docLogoSize: z.enum(["s", "m", "l"]).default("m"),
+  docAccent: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^$|^#[0-9a-f]{6}$/, "A colour like #1e3a8a.")
+    .default(""),
 })
 export type BusinessInput = z.infer<typeof businessSchema>
 
