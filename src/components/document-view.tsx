@@ -54,6 +54,7 @@ import {
 import { useAppInfo, useBusiness, useCan } from "@/hooks/use-app-info"
 import { useTimeZone } from "@/hooks/use-time-zone"
 import { formatDay } from "@/lib/dates"
+import { LOGO_PREVIEW_HEIGHT, hexToRgb, inkOn, letterheadShowsName } from "@/lib/design"
 import { formatAmount, formatFx, formatMoney, formatQuantity, formatRate } from "@/lib/money"
 import { methodLabel } from "@/lib/schemas"
 import { KIND_LABELS } from "@/lib/status"
@@ -753,6 +754,11 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
   const business = useBusiness()
   const info = useAppInfo()
   const label = KIND_LABELS[doc.kind]
+  const design = info.business.design
+  const accent = hexToRgb(design.accent)
+  const headerStyle = accent
+    ? { backgroundColor: design.accent, color: inkOn(accent) === "white" ? "#fff" : "#171717" }
+    : undefined
   return (
     <Card className="min-w-0">
       <CardContent className="@container flex flex-col gap-4 sm:gap-6 sm:p-2">
@@ -761,12 +767,17 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
             {info.business.hasLogo && (
               <img
                 src={`/b/${business}/_logo`}
-                alt=""
-                className="h-12 w-auto max-w-28 object-contain"
+                alt={design.showName ? "" : info.business.name}
+                className="w-auto max-w-[45vw] object-contain sm:max-w-56"
+                style={{ height: LOGO_PREVIEW_HEIGHT[design.logoSize] }}
               />
             )}
             <div className="min-w-0">
-              <div className="text-base font-semibold">{info.business.name || "Your business"}</div>
+              {letterheadShowsName(design, info.business.hasLogo) && (
+                <div className="text-base font-semibold">
+                  {info.business.name || "Your business"}
+                </div>
+              )}
               <div className="text-xs text-muted-foreground">
                 {info.business.tin ? `TIN ${info.business.tin}` : "Supplier"}
               </div>
@@ -819,7 +830,7 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
 
         <div className="hidden overflow-hidden rounded-lg border @2xl:block">
           <table className="w-full table-fixed text-sm">
-            <thead className="bg-muted/50 text-xs text-muted-foreground">
+            <thead className="bg-muted/50 text-xs text-muted-foreground" style={headerStyle}>
               <tr>
                 <th className="w-10 px-3 py-2 text-left font-medium">#</th>
                 <th className="px-3 py-2 text-left font-medium">Description</th>

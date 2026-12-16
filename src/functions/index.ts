@@ -268,6 +268,7 @@ export const getAppInfo = createServerFn({ method: "GET" })
           name: business.name,
           tin: business.tin,
           hasLogo: business.hasLogo,
+          design: business.design,
           gstRegistered: business.gstRegistered,
           gstSector: business.gstSector,
           filingPeriod: business.filingPeriod,

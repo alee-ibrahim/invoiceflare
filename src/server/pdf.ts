@@ -11,6 +11,8 @@
 import type { PDFFont, PDFImage, PDFPage, RGB } from "pdf-lib"
 import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib"
 import { formatDayNumeric } from "@/lib/dates"
+import type { DocumentDesign } from "@/lib/design"
+import { fitLogo, hexToRgb, inkOn, letterheadShowsName, tint } from "@/lib/design"
 import { formatAmount, formatFx, formatQuantity, formatRate } from "@/lib/money"
 import { KIND_LABELS } from "@/lib/status"
 import { TAX_CATEGORY_LABELS } from "@/lib/totals"
@@ -24,6 +26,23 @@ const INK = rgb(0.09, 0.09, 0.09)
 const MUTED = rgb(0.42, 0.42, 0.42)
 const RULE = rgb(0.85, 0.85, 0.85)
 const FILL = rgb(0.955, 0.955, 0.955)
+
+/** The colours a design gives the table header and the total rows; no accent is the grey look. */
+export interface Palette {
+  headerFill: RGB
+  headerText: RGB
+  strongFill: RGB
+}
+
+export function palette(design: Pick<DocumentDesign, "accent">): Palette {
+  const accent = hexToRgb(design.accent)
+  if (!accent) return { headerFill: FILL, headerText: MUTED, strongFill: FILL }
+  return {
+    headerFill: rgb(...accent),
+    headerText: inkOn(accent) === "white" ? rgb(1, 1, 1) : INK,
+    strongFill: rgb(...tint(accent)),
+  }
+}
 
 /** WinAnsi is all the standard fonts can draw; anything else becomes "?". */
 const WIN_ANSI_EXTRA = new Set("€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ")
@@ -87,6 +106,7 @@ class Canvas {
   constructor(
     readonly pdf: PDFDocument,
     readonly fonts: Fonts,
+    readonly colours: Palette,
     private readonly onNewPage: (canvas: Canvas) => void
   ) {
     this.addPage()
@@ -156,17 +176,20 @@ function drawLetterhead(
   title: string,
   facts: Array<[string, string]>
 ) {
+  const design = business.design
   const top = c.y
   let leftY = top
   if (logo) {
-    const scale = Math.min(110 / logo.width, 54 / logo.height, 1)
-    const w = logo.width * scale
-    const h = logo.height * scale
+    const { width: w, height: h } = fitLogo(logo.width, logo.height, design.logoSize)
     c.page.drawImage(logo, { x: MARGIN, y: top - h + 8, width: w, height: h })
     leftY = top - h - 6
   }
-  c.text(business.name || "Your business", MARGIN, { size: 15, bold: true, y: leftY - 6 })
-  leftY -= 22
+  if (letterheadShowsName(design, logo !== null)) {
+    c.text(business.name || "Your business", MARGIN, { size: 15, bold: true, y: leftY - 6 })
+    leftY -= 22
+  } else {
+    leftY -= 6
+  }
   const details = [
     ...business.address.split("\n").filter(Boolean),
     business.phone ? `Phone: ${business.phone}` : "",
@@ -306,10 +329,11 @@ export function documentColumns(currency: string): Array<Column> {
 }
 
 function drawHeader(c: Canvas, columns: Array<Column>) {
-  c.rect(MARGIN, c.y - HEADER_HEIGHT, RIGHT - MARGIN, HEADER_HEIGHT)
+  c.rect(MARGIN, c.y - HEADER_HEIGHT, RIGHT - MARGIN, HEADER_HEIGHT, c.colours.headerFill)
   const y = baselineIn(c.y, HEADER_HEIGHT, 7.5)
   for (const col of columns) {
-    c.text(col.label, cellX(col), { size: 7.5, bold: true, color: MUTED, align: col.align, y })
+    const color = c.colours.headerText
+    c.text(col.label, cellX(col), { size: 7.5, bold: true, color, align: col.align, y })
   }
   c.y -= HEADER_HEIGHT
 }
@@ -405,7 +429,7 @@ export function totalsHeight(rows: Array<TotalsRow>): number {
 function drawTotals(c: Canvas, grid: TotalsGrid, rows: Array<TotalsRow>) {
   const placed = layoutTotals(grid, rows, c.y)
   for (const p of placed) {
-    if (p.shade) c.rect(p.shade.x, p.shade.y, p.shade.width, p.shade.height)
+    if (p.shade) c.rect(p.shade.x, p.shade.y, p.shade.width, p.shade.height, c.colours.strongFill)
     const opts = { size: p.size, bold: p.row.strong, align: "right" as const, y: p.baseline }
     c.text(p.row.label, grid.labelRight, { ...opts, color: p.row.strong ? INK : MUTED })
     // A deduction's closing bracket hangs in the padding, so its digits line up with the rest.
@@ -517,7 +541,7 @@ export async function documentPdf(
   const content = RIGHT - MARGIN
   const columns = documentColumns(doc.currency)
 
-  const c = new Canvas(pdf, fonts, (canvas) => {
+  const c = new Canvas(pdf, fonts, palette(business.design), (canvas) => {
     canvas.text(`${title} ${doc.number ?? ""} (continued)`, MARGIN, { size: 9, bold: true })
     canvas.y -= 18
     drawHeader(canvas, columns)
@@ -658,7 +682,7 @@ export async function statementPdf(
     { label: "SETTLED", x: 0, width: 84, align: "right" },
     { label: "BALANCE", x: 0, width: 90, align: "right" },
   ])
-  const c = new Canvas(pdf, fonts, (canvas) => {
+  const c = new Canvas(pdf, fonts, palette(business.design), (canvas) => {
     canvas.text(`Statement of account: ${statement.customer.name} (continued)`, MARGIN, {
       size: 9,
       bold: true,

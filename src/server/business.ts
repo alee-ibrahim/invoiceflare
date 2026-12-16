@@ -1,4 +1,5 @@
 /** Businesses: their details, numbering and defaults, and creating them. */
+import type { DocumentDesign, LogoSize } from "@/lib/design"
 import type { FilingPeriod, GstSector } from "@/lib/mira"
 import type { BusinessInput, NewBusinessInput } from "@/lib/schemas"
 import type { DocumentKind } from "@/lib/status"
@@ -67,6 +68,8 @@ export interface Business {
   remindersEnabled: boolean
   taxableActivityNumber: string
   reminderDays: Array<number>
+  /** How its documents look (migration 0011). */
+  design: DocumentDesign
   updatedAt: number | null
 }
 
@@ -114,6 +117,9 @@ interface BusinessRow {
   reminders_enabled: number
   taxable_activity_number: string
   reminder_days: string
+  doc_show_name: number
+  doc_logo_size: LogoSize
+  doc_accent: string
   updated_at: number | null
 }
 
@@ -182,6 +188,11 @@ const toBusiness = (r: BusinessRow): Business => ({
   remindersEnabled: r.reminders_enabled === 1,
   taxableActivityNumber: r.taxable_activity_number,
   reminderDays: parseReminderDays(r.reminder_days),
+  design: {
+    showName: r.doc_show_name !== 0,
+    logoSize: r.doc_logo_size,
+    accent: r.doc_accent,
+  },
   updatedAt: r.updated_at,
 })
 
@@ -353,7 +364,7 @@ export async function saveBusiness(
           smtp_host = ?, smtp_port = ?, smtp_security = ?, smtp_username = ?,
           smtp_password = COALESCE(?, smtp_password), email_from_name = ?,
           email_from_address = ?, email_reply_to = ?, reminders_enabled = ?, reminder_days = ?,
-          taxable_activity_number = ?,
+          taxable_activity_number = ?, doc_show_name = ?, doc_logo_size = ?, doc_accent = ?,
           updated_at = ?, updated_by = ?
          WHERE id = ?`
       )
@@ -396,6 +407,9 @@ export async function saveBusiness(
         input.remindersEnabled ? 1 : 0,
         parseReminderDays(input.reminderDays).join(","),
         input.taxableActivityNumber ?? "",
+        input.docShowName ? 1 : 0,
+        input.docLogoSize,
+        input.docAccent,
         now(),
         by,
         s.bid
