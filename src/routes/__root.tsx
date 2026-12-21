@@ -1,5 +1,5 @@
 import { HeadContent, Link, Outlet, Scripts, createRootRoute } from "@tanstack/react-router"
-import type * as React from "react"
+import * as React from "react"
 import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -17,10 +17,20 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "robots", content: "noindex" },
       { title: "invoiceflare" },
+      // Installable app (public/pwa, public/sw.js).
+      { name: "theme-color", content: "#ffffff", media: "(prefers-color-scheme: light)" },
+      { name: "theme-color", content: "#0a0a0a", media: "(prefers-color-scheme: dark)" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-title", content: "invoiceflare" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      // Every path is behind Access: send its cookie with the manifest request too.
+      { rel: "manifest", href: "/pwa/manifest.webmanifest", crossOrigin: "use-credentials" },
+      { rel: "apple-touch-icon", href: "/pwa/apple-touch-icon.png" },
     ],
     scripts: [{ children: themeScript }],
   }),
@@ -48,7 +58,21 @@ export const Route = createRootRoute({
   component: Outlet,
 })
 
+/**
+ * The service worker (public/sw.js) makes the app installable and shows an
+ * offline page; it caches only hashed build files, never business data.
+ */
+function useServiceWorker() {
+  React.useEffect(() => {
+    if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
+      // Signed out or offline: the next page load tries again.
+    })
+  }, [])
+}
+
 function RootDocument({ children }: { children: React.ReactNode }) {
+  useServiceWorker()
   return (
     // The head script sets the theme class before React hydrates.
     <html lang="en" dir="ltr" suppressHydrationWarning>
