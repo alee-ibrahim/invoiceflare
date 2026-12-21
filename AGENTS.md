@@ -111,6 +111,10 @@ easy to break.
 - **Document design** (`src/lib/design.ts`, migration 0011): per business, name beside the logo,
   logo size and accent colour. The PDFs and the in-app preview both read `business.design`; the
   defaults are the original look, and without a logo the name is always printed.
+- **Installable app**: `public/pwa/` (manifest, icons, offline page) and `public/sw.js`. The
+  service worker caches only `/assets/*` and the offline page; never pages, server functions,
+  PDFs or attachments (every business and hostname shares the cache). Both paths sit in the
+  Access bypass application, so they must stay static and hold nothing private.
 - **Theme**: light, dark or system; the `dark` class on `<html>` is the only switch.
 - App chrome is English and LTR.
 

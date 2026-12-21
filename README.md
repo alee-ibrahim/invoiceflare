@@ -140,7 +140,12 @@ hostname and an empty path, and a policy that allows you and your staff.
 
 Then add a **second** self-hosted application on the same hostname with the path `s/`, one
 policy, action **Bypass**, include **Everyone**: that keeps public document links open. (Or use a
-separate `PUBLIC_HOST` for them, not behind Access.)
+separate `PUBLIC_HOST` for them, not behind Access.) Add the paths `pwa/` and `sw.js` to that
+bypass application too: they hold only the install files (manifest, icons, offline page and service
+worker), and a phone fetching them without a session should not be sent to the sign-in page.
+
+The first application's **Session Duration** is how long a sign-in lasts; it is the only session
+there is (the Worker checks the Access token's own expiry). A month (`720h`) suits an installed app.
 
 Note the first application's **Audience (AUD) tag** and your **team name** (**Zero Trust →
 Settings**). Neither is a secret.
