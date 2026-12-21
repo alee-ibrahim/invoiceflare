@@ -5,8 +5,11 @@
  * and every hostname and business shares this origin's cache. Only the build's
  * hashed files (/assets/*) and the offline page are kept.
  */
-const CACHE = "invoiceflare-v1"
-const OFFLINE = "/pwa/offline.html"
+const CACHE = "invoiceflare-v2"
+// Workers static assets serve offline.html at /pwa/offline (the .html URL
+// redirects there). A cached redirected response cannot answer a navigation,
+// so precache the final URL.
+const OFFLINE = "/pwa/offline"
 const PRECACHE = [OFFLINE, "/pwa/icon-192.png"]
 
 self.addEventListener("install", (event) => {
