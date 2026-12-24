@@ -33,7 +33,7 @@ import {
   SidebarRail,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { useAppInfo } from "@/hooks/use-app-info"
+import { useAppInfo, useGst } from "@/hooks/use-app-info"
 import type { Permission } from "@/lib/roles"
 import { LEVEL_LABELS } from "@/lib/roles"
 
@@ -45,7 +45,8 @@ interface NavItem {
   exact?: boolean
 }
 
-const NAV: Array<{ label: string; items: Array<NavItem> }> = [
+/** Without GST registration the MIRA page is only the income tax summary, and is named so. */
+const navFor = (gst: boolean): Array<{ label: string; items: Array<NavItem> }> => [
   {
     label: "Overview",
     items: [
@@ -123,11 +124,11 @@ const NAV: Array<{ label: string; items: Array<NavItem> }> = [
     ],
   },
   {
-    label: "Tax and reports",
+    label: gst ? "Tax and reports" : "Reports",
     items: [
       {
         to: "/b/$business/mira",
-        label: "MIRA GST",
+        label: gst ? "MIRA GST" : "Income tax",
         icon: LandmarkIcon,
         permission: "reports.read",
       },
@@ -157,6 +158,7 @@ const NAV: Array<{ label: string; items: Array<NavItem> }> = [
 
 export function AppSidebar() {
   const info = useAppInfo()
+  const gst = useGst()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { setOpenMobile } = useSidebar()
   const active = (item: NavItem) =>
@@ -188,7 +190,7 @@ export function AppSidebar() {
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {NAV.map((group) => {
+        {navFor(gst).map((group) => {
           const items = group.items.filter((i) => info.permissions[i.permission])
           if (!items.length) return null
           return (

@@ -10,7 +10,7 @@ import { StatCard, StatGrid } from "@/components/stat"
 import { TabStrip } from "@/components/tab-strip"
 import { Tabs, TabsTrigger } from "@/components/ui/tabs"
 import { reportFn } from "@/functions"
-import { useAppInfo } from "@/hooks/use-app-info"
+import { useAppInfo, useGst } from "@/hooks/use-app-info"
 import { addMonths, endOfMonth, formatDay, formatMonth, startOfMonth } from "@/lib/dates"
 import { formatAmount, formatMoney, formatQuantity } from "@/lib/money"
 import { AGING_BUCKETS } from "@/lib/aging"
@@ -71,6 +71,7 @@ function ReportsPage() {
   const { result, from, to } = Route.useLoaderData()
   const search = Route.useSearch()
   const info = useAppInfo()
+  const gst = useGst()
   const navigate = useNavigate()
   const go = (patch: Partial<{ report: ReportName; from: string; to: string }>) =>
     void navigate({
@@ -85,7 +86,7 @@ function ReportsPage() {
     <Page>
       <PageHeader
         title="Reports"
-        description="All figures in MVR. Sales exclude GST and are net of credit notes."
+        description={`All figures in MVR. Sales ${gst ? "exclude GST and " : ""}are net of credit notes.`}
       />
       <Tabs value={search.report} onValueChange={(v: string) => go({ report: v as ReportName })}>
         <TabStrip>
@@ -217,6 +218,7 @@ function Table({
 const m = (v: number) => formatAmount(v)
 
 function ReportBody({ result, from, to }: { result: Result; from: string; to: string }) {
+  const gst = useGst()
   const range = `${formatDay(from)} to ${formatDay(to)}`
   switch (result.report) {
     case "pl": {
@@ -224,8 +226,11 @@ function ReportBody({ result, from, to }: { result: Result; from: string; to: st
       return (
         <div className="flex flex-col gap-3 sm:gap-4">
           <StatGrid>
-            <Figure label="Sales (excl. GST)" value={d.sales} />
-            <Figure label="Expenses (excl. claimable GST)" value={d.expenses} />
+            <Figure label={gst ? "Sales (excl. GST)" : "Sales"} value={d.sales} />
+            <Figure
+              label={gst ? "Expenses (excl. claimable GST)" : "Expenses"}
+              value={d.expenses}
+            />
             <Figure
               label={d.profit >= 0 ? "Profit" : "Loss"}
               value={d.profit}
@@ -315,14 +320,19 @@ function ReportBody({ result, from, to }: { result: Result; from: string; to: st
           </CardHeader>
           <CardContent className="@container">
             <Table
-              head={["Customer", "Invoices", "Sales", "GST"]}
+              head={["Customer", "Invoices", "Sales", ...(gst ? ["GST"] : [])]}
               align={["l", "r", "r", "r"]}
-              rows={result.data.map((r) => [r.customerName, r.invoices, m(r.value), m(r.tax)])}
+              rows={result.data.map((r) => [
+                r.customerName,
+                r.invoices,
+                m(r.value),
+                ...(gst ? [m(r.tax)] : []),
+              ])}
               foot={[
                 "Total",
                 result.data.reduce((s, r) => s + r.invoices, 0),
                 m(result.data.reduce((s, r) => s + r.value, 0)),
-                m(result.data.reduce((s, r) => s + r.tax, 0)),
+                ...(gst ? [m(result.data.reduce((s, r) => s + r.tax, 0))] : []),
               ]}
             />
           </CardContent>
@@ -357,18 +367,26 @@ function ReportBody({ result, from, to }: { result: Result; from: string; to: st
         <Card>
           <CardHeader>
             <CardTitle>Expenses by category</CardTitle>
-            <CardDescription>{range}, including GST</CardDescription>
+            <CardDescription>
+              {range}
+              {gst && ", including GST"}
+            </CardDescription>
           </CardHeader>
           <CardContent className="@container">
             <Table
-              head={["Category", "Count", "Amount", "GST"]}
+              head={["Category", "Count", "Amount", ...(gst ? ["GST"] : [])]}
               align={["l", "r", "r", "r"]}
-              rows={result.data.map((r) => [r.category, r.count, m(r.amount), m(r.gst)])}
+              rows={result.data.map((r) => [
+                r.category,
+                r.count,
+                m(r.amount),
+                ...(gst ? [m(r.gst)] : []),
+              ])}
               foot={[
                 "Total",
                 result.data.reduce((s, r) => s + r.count, 0),
                 m(result.data.reduce((s, r) => s + r.amount, 0)),
-                m(result.data.reduce((s, r) => s + r.gst, 0)),
+                ...(gst ? [m(result.data.reduce((s, r) => s + r.gst, 0))] : []),
               ]}
             />
           </CardContent>

@@ -99,6 +99,25 @@ describe("totals grid", () => {
     ])
   })
 
+  it("without GST drops its column and rows, and still ends on the right edge", () => {
+    const plain = documentColumns("MVR", false)
+    expect(plain.map((c) => c.label)).toEqual([
+      "#",
+      "DESCRIPTION",
+      "UNIT",
+      "QTY",
+      "RATE MVR",
+      "AMOUNT MVR",
+    ])
+    const last = plain[plain.length - 1]!
+    expect(last.x + last.width).toBeCloseTo(A4_RIGHT, 5)
+    expect(documentTotalsRows(paidInvoice, false).map((r) => r.label)).toEqual([
+      "Total MVR",
+      "Less payments received",
+      "Balance due MVR",
+    ])
+  })
+
   it("writes deductions in brackets", () => {
     expect(deduction(32_400_000)).toBe("(324,000.00)")
   })

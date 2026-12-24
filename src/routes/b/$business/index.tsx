@@ -35,7 +35,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { dashboardFn, homeFn } from "@/functions"
-import { useAppInfo, useCan } from "@/hooks/use-app-info"
+import { useAppInfo, useCan, useGst } from "@/hooks/use-app-info"
 import { formatDay, formatMonth, formatShortDay } from "@/lib/dates"
 import { formatAmount, formatMoney } from "@/lib/money"
 import { periodLabel } from "@/lib/mira"
@@ -107,6 +107,7 @@ function MonthChart({
 }: {
   months: Array<{ month: string; sales: number; expenses: number }>
 }) {
+  const gst = useGst()
   const max = Math.max(1, ...months.flatMap((m) => [m.sales, m.expenses]))
   return (
     <figure className="flex flex-col gap-3">
@@ -139,7 +140,8 @@ function MonthChart({
       </div>
       <figcaption className="flex gap-4 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5">
-          <span className="size-2.5 rounded-sm bg-primary" /> Sales (excl. GST)
+          <span className="size-2.5 rounded-sm bg-primary" /> Sales
+          {gst && " (excl. GST)"}
         </span>
         <span className="flex items-center gap-1.5">
           <span className="size-2.5 rounded-sm bg-amber-500/80" /> Expenses
@@ -185,7 +187,8 @@ function DashboardPage() {
           <SettingsIcon />
           <AlertTitle>Add your business details</AlertTitle>
           <AlertDescription>
-            Your name, TIN, address and bank accounts go on every invoice.{" "}
+            Your name, {info.business.gstRegistered && "TIN, "}address and bank accounts go on every
+            invoice.{" "}
             <Link
               from="/b/$business"
               to="/b/$business/settings"
@@ -220,13 +223,15 @@ function DashboardPage() {
                 hint={`Expenses ${formatMoney(figures.expensesThisMonth, "MVR")}`}
                 icon={TrendingUpIcon}
               />
-              <Stat
-                label={`GST so far, ${periodLabel(figures.gstPeriod)}`}
-                value={<Money value={figures.gstNetSoFar} />}
-                hint={`Return due by ${formatDay(figures.gstPeriodDue)}`}
-                icon={LandmarkIcon}
-                to="/b/$business/mira"
-              />
+              {figures.gst && (
+                <Stat
+                  label={`GST so far, ${periodLabel(figures.gst.period)}`}
+                  value={<Money value={figures.gst.netSoFar} />}
+                  hint={`Return due by ${formatDay(figures.gst.due)}`}
+                  icon={LandmarkIcon}
+                  to="/b/$business/mira"
+                />
+              )}
             </StatGrid>
           </div>
 

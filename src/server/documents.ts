@@ -6,7 +6,10 @@
  *     corrections after that are made with a credit note, or by voiding.
  *   - A quote stays editable until it is accepted, declined or converted.
  *   - An issued invoice's status follows its payments, credits and due date.
+ *   - A business that is not GST-registered saves and issues documents without
+ *     GST, whatever it is sent (src/lib/gst.ts).
  */
+import { NO_GST, withoutGst } from "@/lib/gst"
 import { FX_SCALE } from "@/lib/money"
 import type { DocumentInput, DocumentsSearch } from "@/lib/schemas"
 import type { DocumentKind, DocumentStatus } from "@/lib/status"
@@ -15,7 +18,7 @@ import type { TaxBucket, TaxCategory, TaxMode } from "@/lib/totals"
 import { computeTotals, mvrTotals } from "@/lib/totals"
 import { attachmentsCleanup, deleteObjects } from "./attachments"
 import { auditStatement } from "./audit"
-import { takeNumber } from "./business"
+import { isGstRegistered, takeNumber } from "./business"
 import { likePattern, newId, newToken, now, pageOf } from "./db"
 import { ownProductIds } from "./products"
 import { checkProject } from "./projects"
@@ -175,6 +178,22 @@ interface LineRow {
   product_id: string | null
 }
 
+/**
+ * A row as the business sees it: a draft left over from before GST was turned
+ * off is shown without it, which is how it would be issued. The stored row is
+ * untouched, so turning GST back on brings it back.
+ */
+function asShown(r: DocumentRow, registered: boolean): DocumentRow {
+  if (registered || r.status !== "draft") return r
+  return {
+    ...r,
+    tax_total: 0,
+    total: r.subtotal,
+    tax_total_mvr: 0,
+    total_mvr: r.subtotal_mvr,
+  }
+}
+
 const toSummary = (r: DocumentRow): DocumentSummary => ({
   id: r.id,
   kind: r.kind,
@@ -261,12 +280,19 @@ export async function listDocuments(
       .bind(...args, size, (search.page - 1) * size),
   ])
   const total = (count!.results[0] as { n: number }).n
-  return pageOf((rows!.results as Array<DocumentRow>).map(toSummary), total, search.page, size)
+  const registered = await isGstRegistered(s)
+  return pageOf(
+    (rows!.results as Array<DocumentRow>).map((r) => toSummary(asShown(r, registered))),
+    total,
+    search.page,
+    size
+  )
 }
 
 export async function getDocument(s: Scope, id: string): Promise<DocumentDetail> {
   const db = s.db
-  const row = await getDocumentRow(s, id)
+  const registered = await isGstRegistered(s)
+  const row = asShown(await getDocumentRow(s, id), registered)
   const linkedIds = [row.source_quote_id, row.converted_invoice_id, row.credited_invoice_id].filter(
     (v): v is string => v !== null
   )
@@ -294,7 +320,11 @@ export async function getDocument(s: Scope, id: string): Promise<DocumentDetail>
       .prepare("SELECT id, name FROM projects WHERE id = ? AND business_id = ?")
       .bind(row.project_id ?? "", s.bid),
   ])
-  const lineList = (lines!.results as Array<LineRow>).map(toLine)
+  const stored = (lines!.results as Array<LineRow>).map(toLine)
+  const lineList =
+    registered || row.status !== "draft"
+      ? stored
+      : withoutGst(stored).map((l) => ({ ...l, tax: 0 }))
   const linkedMap = new Map(
     (linked!.results as Array<{ id: string; number: string | null }>).map((r) => [r.id, r])
   )
@@ -484,14 +514,20 @@ async function checkCreditedInvoice(
   return invoice
 }
 
+/** The input as it may be saved: without GST for a business that is not registered. */
+async function allowedInput(s: Scope, input: DocumentInput): Promise<DocumentInput> {
+  return (await isGstRegistered(s)) ? input : { ...input, lines: withoutGst(input.lines) }
+}
+
 export async function createDocument(
   s: Scope,
   kind: DocumentKind,
-  input: DocumentInput,
+  raw: DocumentInput,
   by: string,
   extra: { recurringId?: string; sourceQuoteId?: string } = {}
 ): Promise<string> {
   const db = s.db
+  const input = await allowedInput(s, raw)
   checkInput(kind, input)
   const customer = await customerSnapshot(s, input.customerId)
   // Credit notes follow the invoice they credit.
@@ -566,10 +602,11 @@ function editable(row: DocumentRow): boolean {
 export async function updateDocument(
   s: Scope,
   id: string,
-  input: DocumentInput,
+  raw: DocumentInput,
   by: string
 ): Promise<void> {
   const db = s.db
+  const input = await allowedInput(s, raw)
   const row = await getDocumentRow(s, id)
   if (!editable(row)) {
     throw new AppError(
@@ -673,7 +710,8 @@ export async function refreshInvoice(s: Scope, invoiceId: string, today: string)
 /**
  * Issues a draft: gives it its number and makes it final. Invoices become
  * "sent" (then follow their figures), quotes "sent", credit notes "issued".
- * Issuing an issued document is a no-op.
+ * Issuing an issued document is a no-op. A business that is not GST-registered
+ * can't charge GST, so a draft from before it was turned off loses it here.
  */
 export async function issueDocument(
   s: Scope,
@@ -682,8 +720,10 @@ export async function issueDocument(
   today: string
 ): Promise<DocumentRow> {
   const db = s.db
-  const row = await getDocumentRow(s, id)
+  const registered = await isGstRegistered(s)
+  const row = asShown(await getDocumentRow(s, id), registered)
   if (row.status !== "draft") return row
+  if (row.total < 0) throw invalid("The total can't be negative.")
   const lineCount = await db
     .prepare("SELECT COUNT(*) AS n FROM document_lines WHERE document_id = ?")
     .bind(id)
@@ -705,6 +745,22 @@ export async function issueDocument(
   const status = row.kind === "credit_note" ? "issued" : "sent"
   const t = now()
   await db.batch([
+    ...(registered
+      ? []
+      : [
+          db
+            .prepare(
+              `UPDATE document_lines SET tax_category = ?, tax_rate = ?, tax = 0 WHERE document_id =
+                (SELECT id FROM documents WHERE id = ? AND status = 'draft')`
+            )
+            .bind(NO_GST.taxCategory, NO_GST.taxRate, id),
+          db
+            .prepare(
+              `UPDATE documents SET tax_total = 0, total = subtotal, tax_total_mvr = 0,
+                total_mvr = subtotal_mvr WHERE id = ? AND status = 'draft'`
+            )
+            .bind(id),
+        ]),
     db
       .prepare(
         "UPDATE documents SET number = ?, status = ?, issued_at = ?, updated_at = ? WHERE id = ? AND status = 'draft'"
@@ -767,7 +823,7 @@ async function linesAsInput(s: Scope, id: string): Promise<DocumentInput["lines"
   }))
 }
 
-/** A quote becomes a draft tax invoice with the same lines; the quote is marked accepted. */
+/** A quote becomes a draft invoice with the same lines; the quote is marked accepted. */
 export async function convertQuote(
   s: Scope,
   id: string,

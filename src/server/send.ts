@@ -1,5 +1,6 @@
 /** Putting documents in front of customers: PDFs, public links and email. */
 import { formatDay } from "@/lib/dates"
+import { documentShowsGst } from "@/lib/gst"
 import { formatMoney } from "@/lib/money"
 import { KIND_LABELS } from "@/lib/status"
 import type { Business } from "./business"
@@ -59,7 +60,7 @@ export function defaultMail(
   const lines = [`Dear ${doc.customerName},`]
   if (doc.kind === "invoice") {
     lines.push(
-      `Please find attached ${business.gstRegistered ? "tax invoice" : "invoice"} ${number} for ${formatMoney(doc.total, doc.currency)}${doc.dueDate ? `, due on ${formatDay(doc.dueDate)}` : ""}.`
+      `Please find attached ${documentShowsGst(business.gstRegistered, doc) ? "tax invoice" : "invoice"} ${number} for ${formatMoney(doc.total, doc.currency)}${doc.dueDate ? `, due on ${formatDay(doc.dueDate)}` : ""}.`
     )
   } else if (doc.kind === "quote") {
     lines.push(

@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/empty"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { useCan } from "@/hooks/use-app-info"
+import { useCan, useGst } from "@/hooks/use-app-info"
 import type { DocumentsSearch } from "@/lib/schemas"
 import type { DocumentKind } from "@/lib/status"
 import {
@@ -47,11 +47,12 @@ const STATUSES: Record<DocumentKind, ReadonlyArray<string>> = {
   credit_note: CREDIT_NOTE_STATUSES,
 }
 
-const DESCRIPTIONS: Record<DocumentKind, string> = {
-  invoice: "Tax invoices you have issued, and drafts on the way.",
-  quote: "Quotations, ready to turn into an invoice when accepted.",
-  credit_note: "Corrections and refunds against issued invoices.",
-}
+const describe = (kind: DocumentKind, gst: boolean) =>
+  ({
+    invoice: `${gst ? "Tax invoices" : "Invoices"} you have issued, and drafts on the way.`,
+    quote: "Quotations, ready to turn into an invoice when accepted.",
+    credit_note: "Corrections and refunds against issued invoices.",
+  })[kind]
 
 export function DocumentList({
   kind,
@@ -72,6 +73,7 @@ export function DocumentList({
   const canAssign = useCan("projects.write") && kind !== "credit_note" && projects.length > 0
   const [q, setQ] = React.useState(search.q ?? "")
   const label = KIND_LABELS[kind]
+  const description = describe(kind, useGst())
   const base = KIND_PATHS[kind]
   const filtered = Boolean(search.q || search.status || search.customer || search.project)
   const selection = useSelection(React.useMemo(() => data.rows.map((d) => d.id), [data.rows]))
@@ -83,7 +85,7 @@ export function DocumentList({
     <Page>
       <PageHeader
         title={label.many}
-        description={DESCRIPTIONS[kind]}
+        description={description}
         actions={
           canCreate && (
             <Button nativeButton={false} render={<Link from="/b/$business" to={NEW_PATHS[kind]} />}>
@@ -157,7 +159,7 @@ export function DocumentList({
                   {filtered ? "Nothing matches" : `No ${label.many.toLowerCase()} yet`}
                 </EmptyTitle>
                 <EmptyDescription>
-                  {filtered ? "Try another search or status." : DESCRIPTIONS[kind]}
+                  {filtered ? "Try another search or status." : description}
                 </EmptyDescription>
               </EmptyHeader>
               {!filtered && canCreate && (

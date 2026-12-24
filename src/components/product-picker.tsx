@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog"
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
+import { useGst } from "@/hooks/use-app-info"
 import { formatRate } from "@/lib/money"
 import { TAX_CATEGORY_LABELS } from "@/lib/totals"
 import type { ProductOption } from "@/server/products"
@@ -38,6 +39,7 @@ export function ProductPicker({
   /** A product, or null to unlink the line from its product. */
   onPick: (product: ProductOption | null) => void
 }) {
+  const gst = useGst()
   const [q, setQ] = React.useState("")
   const needle = q.trim().toLowerCase()
   const shown = needle
@@ -88,9 +90,11 @@ export function ProductPicker({
                         {[
                           p.unit || null,
                           p.code || null,
-                          p.taxCategory === "standard"
-                            ? `GST ${formatRate(p.taxRate)}`
-                            : TAX_CATEGORY_LABELS[p.taxCategory],
+                          !gst
+                            ? null
+                            : p.taxCategory === "standard"
+                              ? `GST ${formatRate(p.taxRate)}`
+                              : TAX_CATEGORY_LABELS[p.taxCategory],
                         ]
                           .filter(Boolean)
                           .join(" · ")}

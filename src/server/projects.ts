@@ -11,6 +11,7 @@
  *   expenses     its expenses, incl. GST: what was paid out
  *   balance      received − expenses: the project's cash position
  *   profit       sales excl. GST − expenses excl. claimable GST, as in Profit and loss
+ *                (all of an expense when the business is not GST-registered)
  *
  * With a date range, invoices and credit notes count by issue date, payments
  * and expenses by their own date. That is the Blaze balance tracker's model:
@@ -20,6 +21,7 @@ import { addMonths } from "@/lib/dates"
 import type { ProjectInput, ProjectsSearch } from "@/lib/schemas"
 import type { DocumentStatus } from "@/lib/status"
 import { auditStatement } from "./audit"
+import { expenseCostSql, isGstRegistered } from "./business"
 import { BALANCE_MVR_SQL } from "./customers"
 import { likePattern, newId, now, placeholders } from "./db"
 import type { Scope } from "./db"
@@ -136,6 +138,7 @@ export async function projectFigures(
   const cn = rangeSql("c.issue_date", range)
   const pay = rangeSql("pm.date", range)
   const exp = rangeSql("e.date", range)
+  const cost = expenseCostSql(await isGstRegistered(s), "e.")
   const [invoices, credits, payments, open, expenses] = await db.batch([
     db
       .prepare(
@@ -173,7 +176,7 @@ export async function projectFigures(
     db
       .prepare(
         `SELECT e.project_id AS pid, SUM(e.amount_mvr) AS total,
-           SUM(e.amount_mvr - CASE WHEN e.gst_claimable = 1 THEN e.gst_mvr ELSE 0 END) AS ex_gst
+           SUM(${cost}) AS ex_gst
          FROM expenses e WHERE e.business_id = ? AND e.project_id IS NOT NULL${projectId ? " AND e.project_id = ?" : ""}${exp.sql}
          GROUP BY e.project_id`
       )
@@ -547,11 +550,14 @@ export async function getProject(
   const pay = rangeSql("pm.date", range)
   const exp = rangeSql("e.date", range)
   const cn = rangeSql("c.issue_date", range)
+  // Drafts are listed as they would be issued: without GST for an unregistered business.
+  const draftNet = (await isGstRegistered(s)) ? "0" : "d.status = 'draft'"
   const [docs, payments, expenses, credits, inByMonth, outByMonth] = await db.batch([
     db
       .prepare(
-        `SELECT d.id, d.kind, d.number, d.status, d.customer_name, d.issue_date, d.currency, d.total,
-           d.total_mvr, CASE WHEN d.kind = 'invoice' AND d.status IN ('sent', 'partial', 'overdue')
+        `SELECT d.id, d.kind, d.number, d.status, d.customer_name, d.issue_date, d.currency,
+           CASE WHEN ${draftNet} THEN d.subtotal ELSE d.total END AS total,
+           CASE WHEN ${draftNet} THEN d.subtotal_mvr ELSE d.total_mvr END AS total_mvr, CASE WHEN d.kind = 'invoice' AND d.status IN ('sent', 'partial', 'overdue')
              THEN ${BALANCE_MVR_SQL} ELSE 0 END AS balance_mvr
          FROM documents d WHERE d.business_id = ? AND d.project_id = ?${inv.sql}
          ORDER BY d.issue_date DESC, d.created_at DESC LIMIT ${LIST_LIMIT}`

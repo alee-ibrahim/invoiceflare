@@ -7,6 +7,7 @@
  * Imported invoices and quotes keep the numbers they had: they are history.
  */
 import { isValidDate } from "@/lib/dates"
+import { NO_GST } from "@/lib/gst"
 import { FX_SCALE, parseFx, parseMoney, parseQuantity, toMvr } from "@/lib/money"
 import { excelSerialToDate } from "@/lib/sheets"
 import type { TaxCategory } from "@/lib/totals"
@@ -14,6 +15,7 @@ import { computeTotals, mvrTotals } from "@/lib/totals"
 import type { ImportType } from "@/lib/imports"
 import { IMPORT_COLUMNS } from "@/lib/imports"
 import { auditStatement } from "./audit"
+import { isGstRegistered } from "./business"
 import { newId, now } from "./db"
 import type { Scope } from "./db"
 import { refreshInvoice } from "./documents"
@@ -86,6 +88,8 @@ interface Ctx extends Scope {
   by: string
   today: string
   defaultTaxRate: number
+  /** False: imported documents carry no GST and a gst_rate column is ignored. */
+  gstRegistered: boolean
   commit: boolean
 }
 
@@ -252,7 +256,9 @@ async function importDocuments(
     for (const { r: lr } of rows) {
       const quantity = parseQuantity(lr.quantity ?? "")
       const rate = parseMoney(lr.rate ?? "")
-      const gst = parseGst(lr.gst_rate ?? "", ctx.defaultTaxRate)
+      const gst = ctx.gstRegistered
+        ? parseGst(lr.gst_rate ?? "", ctx.defaultTaxRate)
+        : { category: NO_GST.taxCategory, rate: NO_GST.taxRate }
       if (!lr.description) lineError = "a line has no description"
       else if (quantity === null) lineError = `quantity "${lr.quantity}" is not a number`
       else if (rate === null) lineError = `rate "${lr.rate}" is not an amount`
@@ -510,6 +516,7 @@ export async function runImport(
     by: opts.by,
     today: opts.today,
     defaultTaxRate: opts.defaultTaxRate,
+    gstRegistered: await isGstRegistered(s),
     commit: opts.commit,
   }
   const results =

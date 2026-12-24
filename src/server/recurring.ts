@@ -4,6 +4,7 @@
  * and emailed, as each schedule says; expenses are simply recorded.
  */
 import { addDays } from "@/lib/dates"
+import { withoutGst } from "@/lib/gst"
 import type {
   RecurringDocumentTemplate,
   RecurringExpenseTemplate,
@@ -14,11 +15,12 @@ import type { Frequency } from "@/lib/schedule"
 import { dueRuns, nextRun } from "@/lib/schedule"
 import { computeTotals } from "@/lib/totals"
 import { auditStatement } from "./audit"
+import { isGstRegistered } from "./business"
 import { newId, now } from "./db"
 import type { Scope } from "./db"
 import { createDocument } from "./documents"
 import { notFound } from "./errors"
-import { createExpense } from "./expenses"
+import { createExpense, gstToKeep } from "./expenses"
 import { checkProject } from "./projects"
 
 export interface RecurringSummary {
@@ -71,8 +73,11 @@ function parseTemplate(row: RecurringRow) {
     : recurringDocumentTemplate.parse(json)
 }
 
-function toDetail(row: RecurringRow): RecurringDetail {
-  const template = parseTemplate(row)
+/** `registered` false: a schedule's lines, and so its amount, are without GST, as its runs will be. */
+function toDetail(row: RecurringRow, registered: boolean): RecurringDetail {
+  const stored = parseTemplate(row)
+  const template =
+    "lines" in stored && !registered ? { ...stored, lines: withoutGst(stored.lines) } : stored
   let amount = 0
   let party = row.party ?? ""
   if ("lines" in template) {
@@ -113,8 +118,9 @@ export async function listRecurring(s: Scope): Promise<Array<RecurringSummary>> 
     )
     .bind(s.bid)
     .all<RecurringRow>()
+  const registered = await isGstRegistered(s)
   return results.map((r) => {
-    const { template: _t, ...summary } = toDetail(r)
+    const { template: _t, ...summary } = toDetail(r, registered)
     return summary
   })
 }
@@ -126,7 +132,7 @@ export async function getRecurring(s: Scope, id: string): Promise<RecurringDetai
     .bind(id, s.bid)
     .first<RecurringRow>()
   if (!row) throw notFound("That schedule")
-  return toDetail(row)
+  return toDetail(row, await isGstRegistered(s))
 }
 
 /** The first run on or after `today` (a start date in the past doesn't create a backlog). */
@@ -142,15 +148,37 @@ function firstRun(input: RecurringInput, today: string, keepFrom?: string | null
   return date && (!input.endDate || date <= input.endDate) ? date : null
 }
 
+/** The schedule as an unregistered business may save it: no GST, except what an expense keeps. */
+function withoutScheduleGst(raw: RecurringInput, before: RecurringDetail | null): RecurringInput {
+  if (raw.kind !== "expense") {
+    return { ...raw, template: { ...raw.template, lines: withoutGst(raw.template.lines) } }
+  }
+  const old = before?.kind === "expense" ? (before.template as RecurringExpenseTemplate) : null
+  return {
+    ...raw,
+    template: {
+      ...raw.template,
+      ...gstToKeep(raw.template, old ?? undefined),
+      ...(old && {
+        vendorTin: old.vendorTin,
+        gstRate: old.gstRate,
+        expenditure: old.expenditure,
+      }),
+    },
+  }
+}
+
 export async function saveRecurring(
   s: Scope,
   id: string | null,
-  input: RecurringInput,
+  raw: RecurringInput,
   by: string,
   today: string
 ): Promise<string> {
   const db = s.db
   const t = now()
+  const existing = id ? await getRecurring(s, id) : null
+  const input = (await isGstRegistered(s)) ? raw : withoutScheduleGst(raw, existing)
   if (input.kind !== "expense") {
     const customer = await db
       .prepare("SELECT id FROM customers WHERE id = ? AND business_id = ?")
@@ -160,8 +188,7 @@ export async function saveRecurring(
   }
   // A project must be this business's; checked again on every run.
   await checkProject(s, input.template.projectId)
-  if (id) {
-    const before = await getRecurring(s, id)
+  if (id && existing) {
     const next = input.active ? firstRun(input, today) : null
     await db.batch([
       db
@@ -188,7 +215,7 @@ export async function saveRecurring(
         action: "recurring.update",
         entity: "recurring",
         entityId: id,
-        summary: `Edited schedule "${input.name}"${before.active !== input.active ? (input.active ? " (resumed)" : " (paused)") : ""}`,
+        summary: `Edited schedule "${input.name}"${existing.active !== input.active ? (input.active ? " (resumed)" : " (paused)") : ""}`,
       }),
     ])
     return id
@@ -363,5 +390,6 @@ export async function dueSchedules(s: Scope, today: string): Promise<Array<Recur
     )
     .bind(s.bid, today)
     .all<RecurringRow>()
-  return results.map(toDetail)
+  const registered = await isGstRegistered(s)
+  return results.map((r) => toDetail(r, registered))
 }

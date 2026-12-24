@@ -45,14 +45,98 @@ export const Route = createFileRoute("/b/$business/mira")({
     const period = deps.period ?? periodOf(root.today, root.business.filingPeriod)
     const year = Number(period.slice(0, 4))
     const [gst, income] = await Promise.all([
-      gstReturnFn({ data: { business: params.business, period } }),
+      root.business.gstRegistered
+        ? gstReturnFn({ data: { business: params.business, period } })
+        : null,
       incomeTaxFn({ data: { business: params.business, year } }),
     ])
-    return { ...gst, income }
+    return { gst, income }
   },
-  head: () => ({ meta: [{ title: "MIRA GST · invoiceflare" }] }),
+  head: ({ loaderData }) => ({
+    meta: [{ title: `${loaderData?.gst ? "MIRA GST" : "Income tax"} · invoiceflare` }],
+  }),
   component: MiraPage,
 })
+
+type Gst = NonNullable<Awaited<ReturnType<typeof gstReturnFn>>>
+type Income = Awaited<ReturnType<typeof incomeTaxFn>>
+
+/** The GST return and income tax; without GST registration, income tax alone. */
+function MiraPage() {
+  const { gst, income } = Route.useLoaderData()
+  return gst ? <GstPage {...gst} income={income} /> : <IncomeTaxPage income={income} />
+}
+
+function IncomeTaxPage({ income }: { income: Income }) {
+  const { today } = useAppInfo()
+  const navigate = useNavigate()
+  const thisYear = Number(today.slice(0, 4))
+  const years = Array.from({ length: 6 }, (_, i) => thisYear - i)
+  if (!years.includes(income.year)) years.push(income.year)
+  return (
+    <Page>
+      <PageHeader
+        title="Income tax"
+        description="The year's figures for your MIRA income tax returns, in MVR."
+        actions={
+          <NativeSelect
+            className="w-full sm:w-40"
+            value={income.year}
+            aria-label="Tax year"
+            onChange={(e) =>
+              void navigate({
+                from: "/b/$business",
+                to: "/b/$business/mira",
+                search: { period: `${e.target.value}-Q1` },
+              })
+            }
+          >
+            {years.map((y) => (
+              <NativeSelectOption key={y} value={y}>
+                {y}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        }
+      />
+      <IncomeTaxCard income={income} gst={false} />
+    </Page>
+  )
+}
+
+function IncomeTaxCard({ income, gst }: { income: Income; gst: boolean }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Income tax summary, {income.year}</CardTitle>
+        <CardDescription>
+          For the annual return (MIRA 604) and interim returns (MIRA 603). An estimate, not a
+          computation.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2 text-sm sm:max-w-lg">
+        <SummaryRow
+          label={`Revenue (sales ${gst ? "excl. GST, " : ""}less credit notes)`}
+          value={income.revenue}
+        />
+        <SummaryRow
+          label={`Expenses${gst ? " (excl. claimable GST)" : ""}`}
+          value={-income.expenses}
+        />
+        <SummaryRow label="Accounting profit" value={income.profit} strong />
+        <SummaryRow
+          label="Company rate estimate: 0% on the first MVR 500,000, 15% above"
+          value={companyIncomeTaxEstimate(income.profit)}
+        />
+        <p className="mt-2 text-xs text-muted-foreground">
+          Sole traders pay the individual rates (0% up to MVR 720,000 a year, then rising). Taxable
+          income allows adjustments this app does not make: depreciation, disallowed expenses,
+          losses carried forward.
+        </p>
+      </CardContent>
+    </Card>
+  )
+}
 
 function Line({
   box,
@@ -98,8 +182,7 @@ function Line({
   )
 }
 
-function MiraPage() {
-  const { ret, business, income } = Route.useLoaderData()
+function GstPage({ ret, business, income }: Gst & { income: Income }) {
   const info = useAppInfo()
   const navigate = useNavigate()
   const f = ret.figures
@@ -299,32 +382,7 @@ function MiraPage() {
           />
         </TabsContent>
         <TabsContent value="income" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Income tax summary, {income.year}</CardTitle>
-              <CardDescription>
-                For the annual return (MIRA 604) and interim returns (MIRA 603). An estimate, not a
-                computation.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-2 text-sm sm:max-w-lg">
-              <SummaryRow
-                label="Revenue (sales excl. GST, less credit notes)"
-                value={income.revenue}
-              />
-              <SummaryRow label="Expenses (excl. claimable GST)" value={-income.expenses} />
-              <SummaryRow label="Accounting profit" value={income.profit} strong />
-              <SummaryRow
-                label="Company rate estimate: 0% on the first MVR 500,000, 15% above"
-                value={companyIncomeTaxEstimate(income.profit)}
-              />
-              <p className="mt-2 text-xs text-muted-foreground">
-                Sole traders pay the individual rates (0% up to MVR 720,000 a year, then rising).
-                Taxable income allows adjustments this app does not make: depreciation, disallowed
-                expenses, losses carried forward.
-              </p>
-            </CardContent>
-          </Card>
+          <IncomeTaxCard income={income} gst />
         </TabsContent>
       </Tabs>
 

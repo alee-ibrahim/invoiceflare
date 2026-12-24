@@ -1,5 +1,6 @@
 /** Businesses: their details, numbering and defaults, and creating them. */
 import type { DocumentDesign, LogoSize } from "@/lib/design"
+import { printedTin } from "@/lib/gst"
 import type { FilingPeriod, GstSector } from "@/lib/mira"
 import type { BusinessInput, NewBusinessInput } from "@/lib/schemas"
 import type { DocumentKind } from "@/lib/status"
@@ -205,6 +206,27 @@ export async function getBusiness(s: Scope): Promise<Business> {
   return toBusiness(row)
 }
 
+/** Whether the business is GST-registered; src/lib/gst.ts says what follows when it is not. */
+export async function isGstRegistered(s: Scope): Promise<boolean> {
+  const row = await s.db
+    .prepare("SELECT gst_registered FROM businesses WHERE id = ?")
+    .bind(s.bid)
+    .first<{ gst_registered: number }>()
+  if (!row) throw notFound("That business")
+  return row.gst_registered === 1
+}
+
+/**
+ * What an expense costs the business, in MVR: a registered one gets claimable
+ * GST back as input tax; without registration it is everything that was paid.
+ * `table` is the expenses alias, with its dot.
+ */
+export function expenseCostSql(registered: boolean, table = ""): string {
+  return registered
+    ? `${table}amount_mvr - CASE WHEN ${table}gst_claimable = 1 THEN ${table}gst_mvr ELSE 0 END`
+    : `${table}amount_mvr`
+}
+
 /** The business a URL names, by its slug. */
 export async function businessBySlug(
   db: D1Database,
@@ -231,7 +253,7 @@ export interface BusinessSummary {
 export async function listBusinesses(db: D1Database): Promise<Array<BusinessSummary>> {
   const { results } = await db
     .prepare(
-      `SELECT b.id, b.slug, b.name, b.tin, b.created_at, b.archived_at,
+      `SELECT b.id, b.slug, b.name, b.tin, b.gst_registered, b.created_at, b.archived_at,
         (SELECT COUNT(*) FROM memberships m WHERE m.business_id = b.id) AS members,
         (SELECT group_concat(m.email, ', ') FROM memberships m
           WHERE m.business_id = b.id AND m.role = 'owner') AS owners
@@ -242,6 +264,7 @@ export async function listBusinesses(db: D1Database): Promise<Array<BusinessSumm
       slug: string
       name: string
       tin: string
+      gst_registered: number
       created_at: number
       archived_at: number | null
       members: number
@@ -251,7 +274,7 @@ export async function listBusinesses(db: D1Database): Promise<Array<BusinessSumm
     id: r.id,
     slug: r.slug,
     name: r.name,
-    tin: r.tin,
+    tin: printedTin(r.gst_registered === 1, r.tin),
     members: r.members,
     owners: r.owners ? r.owners.split(", ") : [],
     createdAt: r.created_at,

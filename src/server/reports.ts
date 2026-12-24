@@ -11,6 +11,7 @@ import { filingDueDate, gstReturnFigures, periodOf, periodRange } from "@/lib/mi
 import { toMvr } from "@/lib/money"
 import { itemKey, itemOfLine } from "@/lib/products"
 import type { TaxCategory } from "@/lib/totals"
+import { expenseCostSql, isGstRegistered } from "./business"
 import { BALANCE_MVR_SQL } from "./customers"
 import type { Scope } from "./db"
 
@@ -46,9 +47,8 @@ export interface Dashboard {
   openCount: number
   salesThisMonth: number
   expensesThisMonth: number
-  gstPeriod: PeriodId
-  gstPeriodDue: string
-  gstNetSoFar: number
+  /** The GST period under way; null when the business is not GST-registered. */
+  gst: { period: PeriodId; due: string; netSoFar: number } | null
   draftCount: number
   quotesOpen: number
   quotesOpenValue: number
@@ -69,13 +69,13 @@ async function salesByMonth(s: Scope, from: string, to: string) {
   return new Map(results.map((r) => [r.month, r.value]))
 }
 
-/** Expenses excluding claimable GST (which comes back as input tax), by month. */
+/** What expenses cost (excluding GST a registered business claims back), by month. */
 async function expensesByMonth(s: Scope, from: string, to: string) {
   const db = s.db
+  const cost = expenseCostSql(await isGstRegistered(s))
   const { results } = await db
     .prepare(
-      `SELECT substr(date, 1, 7) AS month,
-        SUM(amount_mvr - CASE WHEN gst_claimable = 1 THEN gst_mvr ELSE 0 END) AS value
+      `SELECT substr(date, 1, 7) AS month, SUM(${cost}) AS value
        FROM expenses WHERE business_id = ? AND date BETWEEN ? AND ? GROUP BY month`
     )
     .bind(s.bid, from, to)
@@ -131,7 +131,13 @@ export async function dashboard(s: Scope, today: string, filing: FilingPeriod): 
     expenses: expenses.get(month) ?? 0,
   }))
   const period = periodOf(today, filing)
-  const gst = await gstReturn(s, period)
+  const gst = (await isGstRegistered(s))
+    ? {
+        period,
+        due: filingDueDate(period),
+        netSoFar: (await gstReturn(s, period)).figures.netPayable,
+      }
+    : null
   const o = open!.results[0] as { owed: number; n: number }
   const od = overdue!.results[0] as { owed: number; n: number }
   const q = quotes!.results[0] as { n: number; value: number }
@@ -143,9 +149,7 @@ export async function dashboard(s: Scope, today: string, filing: FilingPeriod): 
     overdueCount: od.n,
     salesThisMonth: sales.get(today.slice(0, 7)) ?? 0,
     expensesThisMonth: expenses.get(today.slice(0, 7)) ?? 0,
-    gstPeriod: period,
-    gstPeriodDue: filingDueDate(period),
-    gstNetSoFar: gst.figures.netPayable,
+    gst,
     draftCount: (drafts!.results[0] as { n: number }).n,
     quotesOpen: q.n,
     quotesOpenValue: q.value,
@@ -174,9 +178,10 @@ export async function profitAndLoss(s: Scope, from: string, to: string): Promise
     const e = expenses.get(month) ?? 0
     return { month, sales: sold, expenses: e, profit: sold - e }
   })
+  const cost = expenseCostSql(await isGstRegistered(s))
   const { results } = await db
     .prepare(
-      `SELECT category, SUM(amount_mvr - CASE WHEN gst_claimable = 1 THEN gst_mvr ELSE 0 END) AS amount
+      `SELECT category, SUM(${cost}) AS amount
        FROM expenses WHERE business_id = ? AND date BETWEEN ? AND ? GROUP BY category ORDER BY amount DESC`
     )
     .bind(s.bid, from, to)

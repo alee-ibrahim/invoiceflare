@@ -478,7 +478,7 @@ describe("customers, reports and sharing", () => {
     expect(d.salesThisMonth).toBe(42_560_000)
     expect(d.expensesThisMonth).toBe(100_000 + 10_800)
     expect(d.owed).toBe(45_964_800)
-    expect(d.gstNetSoFar).toBe(3_404_800 - 8_000)
+    expect(d.gst?.netSoFar).toBe(3_404_800 - 8_000)
     const pl = await profitAndLoss(s, "2026-12-01", TODAY)
     expect(pl.profit).toBe(42_560_000 - 110_800)
     const ret = await gstReturn(s, "2026-Q4")
@@ -580,7 +580,8 @@ describe("recurring and import", () => {
     expect(defaultMail({ ...business, gstRegistered: true }, doc).message).toContain(
       "attached tax invoice"
     )
-    const plain = defaultMail({ ...business, gstRegistered: false }, doc).message
+    const noGst = { ...doc, taxTotal: 0, total: doc.subtotal }
+    const plain = defaultMail({ ...business, gstRegistered: false }, noGst).message
     expect(plain).toContain("attached invoice")
     expect(plain).not.toContain("tax invoice")
   })

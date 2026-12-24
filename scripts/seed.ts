@@ -1,14 +1,16 @@
 /**
- * Fills the LOCAL database with two fictional businesses, for development and
+ * Fills the LOCAL database with three fictional businesses, for development and
  * screenshots: `pnpm db:migrate:local && pnpm db:seed:local`. Every name, TIN
  * and figure here is made up. It goes through the app's own server code, so
  * totals, numbers and statuses are exactly what the app would make.
  *
  *   palm  Palm Thatch Trading: general sector, quarterly, a year of invoices
  *   reef  Reef Dive Supplies: tourism sector (17%), monthly, mostly USD
+ *   cove  Cove Craft Studio: not GST-registered any more, with one invoice and
+ *         one expense from when it was
  *
  * SEED_OWNER (default owner@example.com, the DEV_ACCESS_EMAIL in
- * .dev.vars.sample) is an admin and owns both. Refuses to run twice.
+ * .dev.vars.sample) is an admin and owns them all. Refuses to run twice.
  */
 import { getPlatformProxy } from "wrangler"
 import { addDays, addMonths, today as todayIn } from "../src/lib/dates"
@@ -404,11 +406,90 @@ const PROFILES: Array<Profile> = [
     taxRate: 1700,
     cadence: [10, 12],
   },
+  {
+    slug: "cove",
+    settings: settings({
+      name: "Cove Craft Studio",
+      address: "M. Sample House, Ground Floor\nMalé 20101\nRepublic of Maldives",
+      phone: "+960 310 0000",
+      email: "hello@covecraft.example",
+      tin: "1777777GST501",
+      gstRegistered: false,
+      bankAccounts: [
+        {
+          bank: "BML",
+          accountName: "Cove Craft Studio",
+          accountNumber: "7700000000003",
+          currency: "MVR",
+        },
+      ],
+      invoicePrefix: "CCS-",
+      invoiceNext: 2,
+      quotePrefix: "CCS-Q-",
+      creditPrefix: "CCS-CN-",
+      emailFromAddress: "billing@covecraft.example",
+    }),
+    members: [{ email: "sales@example.com", name: "Ibrahim (Sales)", role: "staff" }],
+    customers: [
+      {
+        name: "Harbour Lights Café",
+        tin: "1000601GST501",
+        currency: "MVR",
+        address: "Boduthakurufaanu Magu, Malé",
+        contacts: [contact("Shifa Adam", "Owner", "shifa@harbourlights.example")],
+      },
+      {
+        name: "Sandbank Tours",
+        tin: "1000602GST501",
+        currency: "USD",
+        address: "Hulhumalé",
+        contacts: [contact("Bookings", "", "bookings@sandbanktours.example")],
+      },
+      {
+        name: "Mango Tree Guesthouse",
+        tin: "",
+        currency: "MVR",
+        address: "Thoddoo, Alif Alif Atoll",
+        contacts: [],
+      },
+    ],
+    products: [
+      { description: "Printed tote bags", unit: "pc", mvr: 8_500, usd: 550, qty: [20, 200] },
+      {
+        description: "Wooden signboard, painted",
+        unit: "pc",
+        mvr: 95_000,
+        usd: 6_200,
+        qty: [1, 6],
+      },
+      { description: "Logo design", unit: "job", mvr: 350_000, usd: 22_700, qty: [1, 1] },
+    ],
+    vendors: [
+      {
+        vendor: "Paper & Ink Traders",
+        tin: "1000701GST501",
+        category: "Cost of goods",
+        min: 400_00,
+        max: 5_000_00,
+      },
+      {
+        vendor: "Ocean Telecom",
+        tin: "1000206GST501",
+        category: "Phone and internet",
+        min: 600_00,
+        max: 1_200_00,
+      },
+      { vendor: "Corner Café", tin: "", category: "Travel", min: 80_00, max: 400_00 },
+    ],
+    taxRate: 800,
+    cadence: [12, 14],
+  },
 ]
 
 const PROJECT_NAMES: Record<string, [string, string]> = {
   palm: ["Resort staff housing roof", "Jetty shade structures"],
   reef: ["Liveaboard refit", "Dive centre fit-out"],
+  cove: ["Café rebranding", "Tour boat signage"],
 }
 
 async function seedBusiness(p: Profile) {
@@ -418,7 +499,8 @@ async function seedBusiness(p: Profile) {
     OWNER
   )
   const s: Scope = { db, bid }
-  await saveBusiness(s, p.settings, OWNER)
+  // One that is not registered was until just before the year of records below.
+  await saveBusiness(s, { ...p.settings, gstRegistered: true, invoiceNext: 1 }, OWNER)
   for (const m of p.members) await saveMember(s, m, OWNER)
   const staff = p.members.find((m) => m.role === "staff")?.email ?? OWNER
   const accounts = p.members.find((m) => m.role === "accountant")?.email ?? OWNER
@@ -482,6 +564,34 @@ async function seedBusiness(p: Profile) {
 
   // A year of invoices, most paid, the recent ones open or overdue.
   const start = addMonths(TODAY, -11).slice(0, 8) + "03"
+  if (!p.settings.gstRegistered) {
+    const before = addDays(start, -20)
+    await issueDocument(
+      s,
+      await createDocument(s, "invoice", doc(ids[0]!, before), staff),
+      staff,
+      TODAY
+    )
+    await createExpense(
+      s,
+      {
+        date: before,
+        vendor: p.vendors[0]!.vendor,
+        vendorTin: p.vendors[0]!.tin,
+        billNumber: "B10001",
+        category: p.vendors[0]!.category,
+        description: "",
+        currency: "MVR",
+        exchangeRate: 10_000,
+        amount: 1_080_00,
+        gst: 80_00,
+        gstClaimable: true,
+        paymentMethod: "cash",
+      },
+      staff
+    )
+    await saveBusiness(s, p.settings, OWNER)
+  }
   for (
     let date = start;
     date <= TODAY;

@@ -22,7 +22,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { backfillProductsFn, createProductFn, updateProductFn } from "@/functions"
-import { useAppInfo, useBusiness } from "@/hooks/use-app-info"
+import { useAppInfo, useBusiness, useGst } from "@/hooks/use-app-info"
 import { RATE_PRESETS } from "@/lib/mira"
 import { formatRate, minorToDecimal, parseMoney } from "@/lib/money"
 import type { ProductInput } from "@/lib/schemas"
@@ -51,6 +51,7 @@ function ProductDialogBody({
 }) {
   const business = useBusiness()
   const info = useAppInfo()
+  const gst = useGst()
   const { run, busy } = useAction()
   const [name, setName] = React.useState(existing?.name ?? "")
   const [unit, setUnit] = React.useState(existing?.unit ?? "")
@@ -59,7 +60,7 @@ function ProductDialogBody({
   const [tax, setTax] = React.useState(
     existing
       ? taxKey(existing.taxCategory, existing.taxRate)
-      : info.business.gstRegistered
+      : gst
         ? `standard:${info.business.defaultTaxRate}`
         : "out_of_scope"
   )
@@ -109,7 +110,7 @@ function ProductDialogBody({
         <DialogHeader>
           <DialogTitle>{existing ? "Edit product" : "Add a product"}</DialogTitle>
           <DialogDescription>
-            Picked on a line, it fills the description, unit, rate and GST.
+            Picked on a line, it fills the description, unit{gst ? ", rate and GST" : " and rate"}.
           </DialogDescription>
         </DialogHeader>
         <FieldGroup className="grid gap-4 sm:grid-cols-2">
@@ -146,8 +147,11 @@ function ProductDialogBody({
             <FieldLabel htmlFor="pr-code">Code (optional)</FieldLabel>
             <Input id="pr-code" value={code} onChange={(e) => setCode(e.target.value)} />
           </Field>
-          <Field data-invalid={Boolean(errors.rate) || undefined}>
-            <FieldLabel htmlFor="pr-rate">Default rate, excl. GST</FieldLabel>
+          <Field
+            className={gst ? undefined : "sm:col-span-2"}
+            data-invalid={Boolean(errors.rate) || undefined}
+          >
+            <FieldLabel htmlFor="pr-rate">Default rate{gst && ", excl. GST"}</FieldLabel>
             <Input
               id="pr-rate"
               inputMode="decimal"
@@ -159,24 +163,26 @@ function ProductDialogBody({
               {errors.rate ?? "In the document's currency; change it on any line."}
             </FieldDescription>
           </Field>
-          <Field>
-            <FieldLabel htmlFor="pr-tax">GST</FieldLabel>
-            <NativeSelect
-              id="pr-tax"
-              className="w-full"
-              value={tax}
-              onChange={(e) => setTax(e.target.value)}
-            >
-              {presets.map((p) => (
-                <NativeSelectOption key={p.rate} value={`standard:${p.rate}`}>
-                  {p.label}
-                </NativeSelectOption>
-              ))}
-              <NativeSelectOption value="zero">Zero-rated (0%)</NativeSelectOption>
-              <NativeSelectOption value="exempt">Exempt</NativeSelectOption>
-              <NativeSelectOption value="out_of_scope">Out of scope</NativeSelectOption>
-            </NativeSelect>
-          </Field>
+          {gst && (
+            <Field>
+              <FieldLabel htmlFor="pr-tax">GST</FieldLabel>
+              <NativeSelect
+                id="pr-tax"
+                className="w-full"
+                value={tax}
+                onChange={(e) => setTax(e.target.value)}
+              >
+                {presets.map((p) => (
+                  <NativeSelectOption key={p.rate} value={`standard:${p.rate}`}>
+                    {p.label}
+                  </NativeSelectOption>
+                ))}
+                <NativeSelectOption value="zero">Zero-rated (0%)</NativeSelectOption>
+                <NativeSelectOption value="exempt">Exempt</NativeSelectOption>
+                <NativeSelectOption value="out_of_scope">Out of scope</NativeSelectOption>
+              </NativeSelect>
+            </Field>
+          )}
           <Field className="sm:col-span-2">
             <FieldLabel htmlFor="pr-notes">Second line (optional)</FieldLabel>
             <Textarea

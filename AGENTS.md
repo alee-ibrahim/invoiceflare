@@ -32,6 +32,12 @@ easy to break.
   `refreshInvoice` after anything that changes payments or credits.
 - MIRA rules (rates, periods, deadlines) live in `src/lib/mira.ts` with their sources in
   docs/mira.md. Change both together.
+- **Not GST-registered means no GST anywhere** (`gst_registered`, the switch in Settings; the rule
+  is in `src/lib/gst.ts`). The server saves nothing with GST for such a business, whatever it is
+  sent (`isGstRegistered`), and every column, field, label, file or email about GST or the TINs it
+  needs is behind `useGst()` or, on a document, `documentShowsGst`. The switch rewrites no stored
+  record: issued documents keep the GST they charged, and turning it back on loses nothing. The
+  "GST off" check in e2e/layout.spec.ts reads the pages of the seed's `cove` business.
 - **Products and projects** (`src/server/products.ts`, `src/server/projects.ts`): a line keeps
   its own text and only points at its product (`product_id`, dropped if it is not the
   business's). A project's figures come from `projectFigures` alone: balance = payments received
@@ -120,8 +126,8 @@ easy to break.
 
 ## Local development
 
-`cp .dev.vars.sample .dev.vars`, `pnpm db:migrate:local`, `pnpm db:seed:local` (two fictional
-businesses), `pnpm dev`. http://palm.localhost:3000 tries a business hostname. `DEV_ACCESS_EMAIL` stands in for Access on localhost only. Never commit
+`cp .dev.vars.sample .dev.vars`, `pnpm db:migrate:local`, `pnpm db:seed:local` (three fictional
+businesses, `cove` without GST), `pnpm dev`. http://palm.localhost:3000 tries a business hostname. `DEV_ACCESS_EMAIL` stands in for Access on localhost only. Never commit
 real customer data: seed and test data must be made up.
 
 <!--VITE PLUS START-->

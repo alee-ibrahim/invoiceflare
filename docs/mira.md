@@ -109,7 +109,10 @@ and whenever a registered buyer asks. Only the original full tax invoice support
 claim. Credit notes and receipts also carry the TIN. Keep records for 5 years.
 https://www.mira.gov.mv/Pages/View/gsttaxinvoice
 
-The app prints all of these. A business that is not GST-registered gets "INVOICE" instead.
+The app prints all of these. A business that is not GST-registered can't charge GST, so it gets a
+plain "INVOICE" with no GST column, rows or registration numbers, and no return, only the income
+tax summary (`src/lib/gst.ts`). An invoice it issued while registered still prints as the tax
+invoice it was.
 (An MVR 5,000 threshold for reduced particulars appears only in an old unofficial translation
 and is **unverified**; the app always prints the full set.)
 

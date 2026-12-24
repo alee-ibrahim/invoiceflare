@@ -51,10 +51,11 @@ import {
   unshareDocumentFn,
   voidDocumentFn,
 } from "@/functions"
-import { useAppInfo, useBusiness, useCan } from "@/hooks/use-app-info"
+import { useAppInfo, useBusiness, useCan, useGst } from "@/hooks/use-app-info"
 import { useTimeZone } from "@/hooks/use-time-zone"
 import { formatDay } from "@/lib/dates"
 import { LOGO_PREVIEW_HEIGHT, hexToRgb, inkOn, letterheadShowsName } from "@/lib/design"
+import { documentShowsGst, documentTitle, printedTin } from "@/lib/gst"
 import { formatAmount, formatFx, formatMoney, formatQuantity, formatRate } from "@/lib/money"
 import { methodLabel } from "@/lib/schemas"
 import { KIND_LABELS } from "@/lib/status"
@@ -78,6 +79,7 @@ export function DocumentView({
 }) {
   const business = useBusiness()
   const info = useAppInfo()
+  const gst = useGst()
   const navigate = useNavigate()
   const timeZone = useTimeZone()
   const { run, busy } = useAction()
@@ -640,7 +642,7 @@ export function DocumentView({
         open={confirm === "void"}
         onOpenChange={(o) => !o && setConfirm(null)}
         title={`Void ${doc.number}?`}
-        description="It stays in your records with its number, marked void, and no longer counts in balances or GST."
+        description={`It stays in your records with its number, marked void, and no longer counts in balances${gst ? " or GST" : ""}.`}
         confirm="Void"
         destructive
         onConfirm={() => run(() => voidDocumentFn({ data: { business, id: doc.id } }), "Voided")}
@@ -753,7 +755,8 @@ function Row({ label, value }: { label: React.ReactNode; value: React.ReactNode 
 export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
   const business = useBusiness()
   const info = useAppInfo()
-  const label = KIND_LABELS[doc.kind]
+  const showsGst = documentShowsGst(useGst(), doc)
+  const tin = printedTin(showsGst, info.business.tin)
   const design = info.business.design
   const accent = hexToRgb(design.accent)
   const headerStyle = accent
@@ -779,13 +782,13 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
                 </div>
               )}
               <div className="text-xs text-muted-foreground">
-                {info.business.tin ? `TIN ${info.business.tin}` : "Supplier"}
+                {tin ? `TIN ${tin}` : showsGst ? "Supplier" : null}
               </div>
             </div>
           </div>
           <div className="text-right">
             <div className="text-lg font-bold tracking-wide sm:text-xl">
-              {doc.kind === "invoice" && !info.business.gstRegistered ? "INVOICE" : label.title}
+              {documentTitle(doc.kind, showsGst)}
             </div>
             <div className="text-sm text-muted-foreground">{doc.number ?? "Draft"}</div>
           </div>
@@ -800,7 +803,7 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
             {doc.customerAddress && (
               <div className="whitespace-pre-line text-muted-foreground">{doc.customerAddress}</div>
             )}
-            {doc.customerTin && <div>TIN {doc.customerTin}</div>}
+            {showsGst && doc.customerTin && <div>TIN {doc.customerTin}</div>}
           </div>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 sm:justify-self-end">
             <dt className="text-muted-foreground">Date</dt>
@@ -836,7 +839,7 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
                 <th className="px-3 py-2 text-left font-medium">Description</th>
                 <th className="w-24 px-3 py-2 text-right font-medium">Qty</th>
                 <th className="w-32 px-3 py-2 text-right font-medium">Rate</th>
-                <th className="w-20 px-3 py-2 text-right font-medium">GST</th>
+                {showsGst && <th className="w-20 px-3 py-2 text-right font-medium">GST</th>}
                 <th className="w-36 px-3 py-2 text-right font-medium">Amount</th>
               </tr>
             </thead>
@@ -850,11 +853,13 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
                     {l.unit && <span className="text-muted-foreground">{l.unit}</span>}
                   </td>
                   <td className="figures px-3 py-2 text-right">{formatAmount(l.rate)}</td>
-                  <td className="px-3 py-2 text-right text-muted-foreground">
-                    {l.taxCategory === "standard"
-                      ? formatRate(l.taxRate)
-                      : TAX_CATEGORY_LABELS[l.taxCategory]}
-                  </td>
+                  {showsGst && (
+                    <td className="px-3 py-2 text-right text-muted-foreground">
+                      {l.taxCategory === "standard"
+                        ? formatRate(l.taxRate)
+                        : TAX_CATEGORY_LABELS[l.taxCategory]}
+                    </td>
+                  )}
                   <td className="figures px-3 py-2 text-right font-medium">
                     {formatAmount(l.amount)}
                   </td>
@@ -880,29 +885,38 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
         </ul>
 
         <div className="flex flex-col gap-1.5 text-sm sm:ml-auto sm:w-80">
-          <Row
-            label="Subtotal (excl. GST)"
-            value={<Money value={doc.subtotal} currency={doc.currency} />}
-          />
-          {doc.buckets.map((b) => (
-            <Row
-              key={`${b.category}:${b.taxRate}`}
-              label={
-                b.category === "standard"
-                  ? `GST ${formatRate(b.taxRate)} on ${formatAmount(b.taxable)}`
-                  : `${TAX_CATEGORY_LABELS[b.category]} value`
-              }
-              value={
-                <Money
-                  value={b.category === "standard" ? b.tax : b.taxable}
-                  currency={doc.currency}
+          {/* Without GST the subtotal is the total: one row says it. */}
+          {showsGst && (
+            <>
+              <Row
+                label="Subtotal (excl. GST)"
+                value={<Money value={doc.subtotal} currency={doc.currency} />}
+              />
+              {doc.buckets.map((b) => (
+                <Row
+                  key={`${b.category}:${b.taxRate}`}
+                  label={
+                    b.category === "standard"
+                      ? `GST ${formatRate(b.taxRate)} on ${formatAmount(b.taxable)}`
+                      : `${TAX_CATEGORY_LABELS[b.category]} value`
+                  }
+                  value={
+                    <Money
+                      value={b.category === "standard" ? b.tax : b.taxable}
+                      currency={doc.currency}
+                    />
+                  }
                 />
-              }
-            />
-          ))}
-          <Separator className="my-1" />
+              ))}
+              <Separator className="my-1" />
+            </>
+          )}
           <Row
-            label={<span className="font-semibold text-foreground">Total (incl. GST)</span>}
+            label={
+              <span className="font-semibold text-foreground">
+                Total{showsGst && " (incl. GST)"}
+              </span>
+            }
             value={
               <Money
                 value={doc.total}
@@ -913,9 +927,10 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
           />
           {doc.currency !== "MVR" && (
             <div className="mt-1 rounded-md bg-muted/60 p-2 text-xs text-muted-foreground">
-              At {formatFx(doc.exchangeRate)} MVR per {doc.currency}: value{" "}
-              {formatMoney(doc.subtotalMvr, "MVR")}, GST {formatMoney(doc.taxTotalMvr, "MVR")},
-              total {formatMoney(doc.totalMvr, "MVR")}.
+              At {formatFx(doc.exchangeRate)} MVR per {doc.currency}:{" "}
+              {showsGst &&
+                `value ${formatMoney(doc.subtotalMvr, "MVR")}, GST ${formatMoney(doc.taxTotalMvr, "MVR")}, total `}
+              {formatMoney(doc.totalMvr, "MVR")}.
             </div>
           )}
         </div>

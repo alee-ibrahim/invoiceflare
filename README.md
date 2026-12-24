@@ -314,6 +314,11 @@ statements as Excel files laid out as MIRA's templates (Input Tax Statement vers
 Output Tax Statement's TaxInvoices and OtherTransactions sheets) for
 MIRAconnect. An income-tax tab gives the year's revenue, expenses and profit.
 
+**Not registered for GST?** Turn off **Registered for GST** in **Settings**. GST then disappears
+from the whole business: invoices, quotes, PDFs, emails, expenses, products, reports, exports and
+imports, and the page above becomes **Income tax**. Nothing already recorded is changed: an
+invoice issued with GST still shows it, and turning the setting back on brings everything back.
+
 Rates (8% general, 17% tourism from 1 July 2025), deadlines, thresholds and tax invoice contents
 are documented with their official sources in **[docs/mira.md](docs/mira.md)**. The app's line
 numbers are its own; match them to the current form's boxes when you file.
@@ -394,11 +399,11 @@ and only those copies or D1 Time Travel plus such a copy bring them back.
 mise install && pnpm install
 cp .dev.vars.sample .dev.vars
 pnpm db:migrate:local
-pnpm db:seed:local    # two fictional businesses, a year of invoices and expenses
+pnpm db:seed:local    # three fictional businesses, a year of invoices and expenses
 pnpm dev
 ```
 
-Open http://localhost:3000 (both businesses) or http://palm.localhost:3000 (one business on its
+Open http://localhost:3000 (all of them) or http://palm.localhost:3000 (one business on its
 own hostname). `DEV_ACCESS_EMAIL` in `.dev.vars` stands in for Access, on `localhost` and
 `*.localhost` only. Email is simulated locally.
 

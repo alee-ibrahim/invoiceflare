@@ -20,8 +20,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { createDocumentFn, issueDocumentFn, openInvoicesFn, updateDocumentFn } from "@/functions"
-import { useAppInfo, useBusiness, useCan } from "@/hooks/use-app-info"
+import { useAppInfo, useBusiness, useCan, useGst } from "@/hooks/use-app-info"
 import { addDays, formatDay } from "@/lib/dates"
+import { NO_GST } from "@/lib/gst"
 import { RATE_PRESETS } from "@/lib/mira"
 import {
   FX_SCALE,
@@ -138,6 +139,7 @@ export function DocumentEditor({
 }) {
   const business = useBusiness()
   const info = useAppInfo()
+  const gst = useGst()
   const canAddCustomer = useCan("customers.create")
   const navigate = useNavigate()
   const router = useRouter()
@@ -167,10 +169,12 @@ export function DocumentEditor({
   const [docTax, setDocTax] = React.useState(
     existing?.lines[0]
       ? taxKey(existing.lines[0].taxCategory, existing.lines[0].taxRate)
-      : b.gstRegistered
-        ? defaultTax
-        : "out_of_scope"
+      : defaultTax
   )
+  const gstPerLine = gst && taxMode === "line"
+  const lineGrid = gstPerLine
+    ? "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_9rem_8rem_2.5rem]"
+    : "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_8rem_2.5rem]"
   const [lines, setLines] = React.useState<Array<LineState>>(() =>
     existing
       ? existing.lines.map((l) => ({
@@ -233,7 +237,7 @@ export function DocumentEditor({
     kind === "credit_note" && creditedInvoice ? creditedInvoice.currency : chosenCurrency
 
   const parsedLines = lines.map((l) => {
-    const tax = parseTaxKey(taxMode === "document" ? docTax : l.tax)
+    const tax = gst ? parseTaxKey(taxMode === "document" ? docTax : l.tax) : NO_GST
     return {
       description: l.description.trim(),
       unit: l.unit.trim(),
@@ -335,7 +339,7 @@ export function DocumentEditor({
         title={title}
         description={
           kind === "invoice"
-            ? "A tax invoice. It gets its number when you issue it."
+            ? `${gst ? "A tax invoice. It" : "An invoice"} gets its number when you issue it.`
             : kind === "quote"
               ? "A quotation. Convert it to an invoice once accepted."
               : "Credits part or all of an issued invoice."
@@ -542,7 +546,7 @@ export function DocumentEditor({
                     />
                     <FieldDescription>
                       {errors.fx ??
-                        "MIRA: within 2% of the MMA rate on the date of supply. Stored with the document."}
+                        `${gst ? "MIRA: within 2% of the MMA rate on the date of supply. " : ""}Stored with the document.`}
                     </FieldDescription>
                   </Field>
                 )}
@@ -555,47 +559,49 @@ export function DocumentEditor({
               <div>
                 <CardTitle>Items</CardTitle>
                 <CardDescription>
-                  Description, unit, quantity and rate excluding GST.
+                  Description, unit, quantity and rate{gst && " excluding GST"}.
                 </CardDescription>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <ToggleGroup
-                  value={[taxMode]}
-                  onValueChange={(v: Array<string>) => v[0] && setTaxMode(v[0] as TaxMode)}
-                  variant="outline"
-                  size="sm"
-                  aria-label="How GST is charged"
-                >
-                  <ToggleGroupItem value="document">GST per document</ToggleGroupItem>
-                  <ToggleGroupItem value="line">Per line</ToggleGroupItem>
-                </ToggleGroup>
-                {taxMode === "document" && (
-                  <TaxSelect
-                    value={docTax}
-                    onChange={setDocTax}
-                    label="GST for the document"
-                    className="w-44"
-                    defaultRate={b.defaultTaxRate}
-                  />
-                )}
-              </div>
+              {gst && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <ToggleGroup
+                    value={[taxMode]}
+                    onValueChange={(v: Array<string>) => v[0] && setTaxMode(v[0] as TaxMode)}
+                    variant="outline"
+                    size="sm"
+                    aria-label="How GST is charged"
+                  >
+                    <ToggleGroupItem value="document">GST per document</ToggleGroupItem>
+                    <ToggleGroupItem value="line">Per line</ToggleGroupItem>
+                  </ToggleGroup>
+                  {taxMode === "document" && (
+                    <TaxSelect
+                      value={docTax}
+                      onChange={setDocTax}
+                      label="GST for the document"
+                      className="w-44"
+                      defaultRate={b.defaultTaxRate}
+                    />
+                  )}
+                </div>
+              )}
             </CardHeader>
             <CardContent className="@container flex flex-col gap-3">
               <div
-                className={`hidden gap-2 px-1 text-xs font-medium text-muted-foreground @2xl:grid ${taxMode === "line" ? "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_9rem_8rem_2.5rem]" : "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_8rem_2.5rem]"}`}
+                className={`hidden gap-2 px-1 text-xs font-medium text-muted-foreground @2xl:grid ${lineGrid}`}
               >
                 <span>Description</span>
                 <span>Unit</span>
                 <span className="text-right">Qty</span>
                 <span className="text-right">Rate</span>
-                {taxMode === "line" && <span>GST</span>}
+                {gstPerLine && <span>GST</span>}
                 <span className="text-right">Amount</span>
                 <span />
               </div>
               {lines.map((line, i) => (
                 <div
                   key={line.key}
-                  className={`grid grid-cols-2 gap-2 rounded-lg border p-3 @2xl:items-start @2xl:rounded-none @2xl:border-0 @2xl:p-0 ${taxMode === "line" ? "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_9rem_8rem_2.5rem]" : "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_8rem_8rem_2.5rem]"}`}
+                  className={`grid grid-cols-2 gap-2 rounded-lg border p-3 @2xl:items-start @2xl:rounded-none @2xl:border-0 @2xl:p-0 ${lineGrid}`}
                 >
                   <div className="col-span-2 flex min-w-0 gap-2 @2xl:col-span-1">
                     <Textarea
@@ -648,7 +654,7 @@ export function DocumentEditor({
                     value={line.rate}
                     onChange={(e) => setLine(line.key, { rate: e.target.value })}
                   />
-                  {taxMode === "line" && (
+                  {gstPerLine && (
                     <TaxSelect
                       value={line.tax}
                       onChange={(tax) => setLine(line.key, { tax })}
@@ -774,39 +780,46 @@ export function DocumentEditor({
           <Card>
             <CardHeader>
               <CardTitle>Totals</CardTitle>
-              <CardDescription>
-                {taxMode === "document"
-                  ? "GST worked out once per rate."
-                  : "GST worked out on each line."}
-              </CardDescription>
+              {gst && (
+                <CardDescription>
+                  {taxMode === "document"
+                    ? "GST worked out once per rate."
+                    : "GST worked out on each line."}
+                </CardDescription>
+              )}
             </CardHeader>
             <CardContent>
               <dl className="flex flex-col gap-2 text-sm">
-                <div className="flex justify-between gap-4">
-                  <dt className="text-muted-foreground">Subtotal (excl. GST)</dt>
-                  <dd>
-                    <Money value={totals.subtotal} currency={currency} />
-                  </dd>
-                </div>
-                {totals.buckets.map((bucket) => (
-                  <div
-                    key={`${bucket.category}:${bucket.taxRate}`}
-                    className="flex justify-between gap-4"
-                  >
-                    <dt className="text-muted-foreground">
-                      {bucket.category === "standard"
-                        ? `GST ${formatRate(bucket.taxRate)}`
-                        : `${TAX_CATEGORY_LABELS[bucket.category]} value`}
-                    </dt>
+                {gst && (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-muted-foreground">Subtotal (excl. GST)</dt>
                     <dd>
-                      <Money
-                        value={bucket.category === "standard" ? bucket.tax : bucket.taxable}
-                        currency={currency}
-                      />
+                      <Money value={totals.subtotal} currency={currency} />
                     </dd>
                   </div>
-                ))}
-                <div className="mt-1 flex justify-between gap-4 border-t pt-3 text-base font-semibold">
+                )}
+                {gst &&
+                  totals.buckets.map((bucket) => (
+                    <div
+                      key={`${bucket.category}:${bucket.taxRate}`}
+                      className="flex justify-between gap-4"
+                    >
+                      <dt className="text-muted-foreground">
+                        {bucket.category === "standard"
+                          ? `GST ${formatRate(bucket.taxRate)}`
+                          : `${TAX_CATEGORY_LABELS[bucket.category]} value`}
+                      </dt>
+                      <dd>
+                        <Money
+                          value={bucket.category === "standard" ? bucket.tax : bucket.taxable}
+                          currency={currency}
+                        />
+                      </dd>
+                    </div>
+                  ))}
+                <div
+                  className={`flex justify-between gap-4 text-base font-semibold ${gst ? "mt-1 border-t pt-3" : ""}`}
+                >
                   <dt>Total</dt>
                   <dd>
                     <Money value={totals.total} currency={currency} />
