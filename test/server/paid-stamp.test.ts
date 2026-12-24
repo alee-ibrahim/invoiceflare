@@ -10,6 +10,7 @@ import { paidStamp } from "@/lib/status"
 import { createBusiness, getBusiness } from "@/server/business"
 import { createCustomer } from "@/server/customers"
 import type { Scope } from "@/server/db"
+import { documentTotalsRows } from "@/server/document-content"
 import {
   createDocument,
   ensureShareToken,
@@ -22,7 +23,6 @@ import { deletePayment, recordPayment } from "@/server/payments"
 import {
   documentColumns,
   documentPdf,
-  documentTotalsRows,
   layoutPaidStamp,
   totalsGrid,
   totalsHeight,

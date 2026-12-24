@@ -85,7 +85,11 @@ easy to break.
 - `src/server.ts` refuses cross-site requests on its own (`Origin`, `Sec-Fetch-Site`, and the
   `x-tsr-serverfn` header). Keep that, whatever the framework does.
 - **Public links** (`/s/<token>`) are the only unauthenticated paths: 32-character random
-  tokens, issued documents only, revocable.
+  tokens, issued documents only, revocable. The page (`src/server/shared-page.ts`) is the PDF as
+  HTML: plain HTML and CSS, no scripts, and the logo under the same token (`/s/<token>/logo`).
+- **What a document says is in `src/server/document-content.ts`**, drawn by both the PDF and the
+  shared page. Add content there, never to one of them alone: customers read it, so no internal
+  notes, projects or payment details. test/server/shared-page.test.ts compares the two.
 - **Uploaded files are hostile**: attachments (`src/server/attachments.ts`, receipts included)
   are typed by sniffing their bytes, capped at 20 MB, and served with a sandbox CSP and
   `nosniff`. They are members-only; the public link shows one only when `in_share` is set.

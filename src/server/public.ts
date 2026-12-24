@@ -1,23 +1,20 @@
 /**
- * Public document links: /s/<token> shows a small page with the document's
- * figures and a download button, /s/<token>.pdf is the PDF. The token is 32
- * random characters (about 186 bits), made when a document is first shared,
+ * Public document links: /s/<token> shows the document as a page
+ * (shared-page.ts), /s/<token>.pdf is the PDF and /s/<token>/logo the
+ * business's logo for the page. The token is 32 random characters (about 186 bits), made when a document is first shared,
  * and can be turned off from the document page. Drafts and void documents are
  * never served. A document's attachments appear only when marked "include in
  * share", at /s/<token>/a/<attachment id>.
  */
-import { formatDay } from "@/lib/dates"
-import { documentShowsGst, documentTitle } from "@/lib/gst"
-import { formatMoney } from "@/lib/money"
-import { KIND_LABELS, STATUS_LABELS, paidStamp } from "@/lib/status"
 import { sharedAttachments } from "./attachments"
 import { getBusiness } from "./business"
 import { documentByToken, getDocument } from "./documents"
-import { escapeHtml, htmlPage } from "./html"
+import { htmlPage } from "./html"
 import type { AppEnv } from "./send"
 import { pdfFilename, renderDocumentPdf } from "./send"
+import { sharedPage } from "./shared-page"
 
-const TOKEN = /^\/s\/([A-Za-z0-9]{32})(\.pdf|\/a\/[A-Za-z0-9_-]{6,64})?$/
+const TOKEN = /^\/s\/([A-Za-z0-9]{32})(\.pdf|\/logo|\/a\/[A-Za-z0-9_-]{6,64})?$/
 
 export function isPublicPath(pathname: string): boolean {
   return pathname.startsWith("/s/")
@@ -70,6 +67,24 @@ export async function handlePublic(
     return new Response(object.body, { headers })
   }
 
+  // Only this business's own logo, and only of the types a logo can be.
+  const hasLogo =
+    business.logoKey !== null && ["image/png", "image/jpeg"].includes(business.logoType ?? "")
+  if (match[2] === "/logo") {
+    const object = hasLogo ? await env.FILES.get(business.logoKey!) : null
+    if (!object) return htmlPage("Not found", "<h1>Not found</h1><p>There is no logo.</p>", 404)
+    return new Response(object.body, {
+      headers: {
+        "Content-Type": business.logoType!,
+        "Cache-Control": "private, no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+        "X-Robots-Tag": "noindex",
+      },
+    })
+  }
+
   if (match[2]) {
     const pdf = await renderDocumentPdf(env, doc, business)
     return new Response(pdf as Uint8Array<ArrayBuffer>, {
@@ -84,62 +99,5 @@ export async function handlePublic(
     })
   }
 
-  const label = KIND_LABELS[doc.kind]
-  const title = documentTitle(doc.kind, documentShowsGst(business.gstRegistered, doc))
-  const rows: Array<[string, string]> = [
-    [
-      doc.kind === "quote" ? "Quote" : doc.kind === "credit_note" ? "Credit note" : "Invoice",
-      doc.number ?? "",
-    ],
-    ["Date", formatDay(doc.issueDate)],
-  ]
-  if (doc.dueDate) rows.push(["Due", formatDay(doc.dueDate)])
-  if (doc.validUntil) rows.push(["Valid until", formatDay(doc.validUntil)])
-  rows.push(["Total", formatMoney(doc.total, doc.currency)])
-  if (doc.kind === "invoice") {
-    rows.push(["Status", STATUS_LABELS[doc.status] ?? doc.status])
-    if (doc.balance > 0) rows.push(["Balance due", formatMoney(doc.balance, doc.currency)])
-  }
-  const banks =
-    doc.kind === "invoice" && doc.balance > 0 && business.bankAccounts.length
-      ? `<h2>Pay by bank transfer</h2><ul>${business.bankAccounts
-          .map(
-            (b) =>
-              `<li>${escapeHtml(b.bank)} (${escapeHtml(b.currency)}): ${escapeHtml(b.accountName)}, <code>${escapeHtml(b.accountNumber)}</code></li>`
-          )
-          .join(
-            ""
-          )}</ul><p>Please quote <b>${escapeHtml(doc.number ?? "")}</b> as the reference.</p>`
-      : ""
-  const paid = paidStamp(doc)
-  const stamp = paid
-    ? `<div class="paid" role="img" aria-label="Paid, last payment ${formatDay(paid.date)}"><b>PAID</b>${formatDay(paid.date)}</div>`
-    : ""
-  const pdfHref = `${url.pathname}.pdf`
-  return htmlPage(
-    `${label.one} ${doc.number ?? ""} from ${business.name}`,
-    `<p style="opacity:.7;margin:0">${escapeHtml(business.name)}</p>
-<h1>${escapeHtml(title)} ${escapeHtml(doc.number ?? "")}</h1>
-<p>For ${escapeHtml(doc.customerName)}</p>
-<table style="border-collapse:collapse;width:100%;margin:0 0 1.25rem">${rows
-      .map(
-        ([k, v]) =>
-          `<tr><td style="padding:.35rem 0;opacity:.7">${escapeHtml(k)}</td><td style="padding:.35rem 0;text-align:right;font-weight:600">${escapeHtml(v)}</td></tr>`
-      )
-      .join("")}</table>
-${stamp}
-<p><a class="button" href="${escapeHtml(pdfHref)}">View PDF</a> <a class="button secondary" href="${escapeHtml(pdfHref)}?download">Download</a></p>
-${
-  files.length
-    ? `<h2>Attachments</h2><ul>${files
-        .map(
-          (f) =>
-            `<li><a href="${escapeHtml(`${url.pathname}/a/${f.id}`)}">${escapeHtml(f.filename)}</a>${f.note ? ` · ${escapeHtml(f.note)}` : ""}</li>`
-        )
-        .join("")}</ul>`
-    : ""
-}
-${banks}`,
-    200
-  )
+  return sharedPage(url.pathname, business, doc, files, hasLogo)
 }
