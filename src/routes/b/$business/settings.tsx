@@ -24,6 +24,7 @@ import {
   inkOn,
   letterheadShowsName,
 } from "@/lib/design"
+import { printedTin } from "@/lib/gst"
 import { formatFx, parseFx } from "@/lib/money"
 import type { BusinessInput } from "@/lib/schemas"
 import { businessSchema } from "@/lib/schemas"
@@ -98,6 +99,13 @@ function SettingsPage() {
       ...form,
       email: form.email.trim().toLowerCase(),
       defaultTaxRate: Math.round(Number(form.defaultTaxRate) * 100),
+      // Hidden without registration: they keep what was saved, for turning GST back on.
+      ...(!form.gstRegistered && {
+        gstSector: business.gstSector,
+        filingPeriod: business.filingPeriod,
+        defaultTaxRate: business.defaultTaxRate,
+        taxableActivityNumber: business.taxableActivityNumber,
+      }),
       invoiceNext: Number(form.invoiceNext),
       quoteNext: Number(form.quoteNext),
       creditNext: Number(form.creditNext),
@@ -173,7 +181,7 @@ function SettingsPage() {
     <Page width="narrow">
       <PageHeader
         title="Settings"
-        description="Printed on every document and used for MIRA returns."
+        description={`Printed on every document${form.gstRegistered ? " and used for MIRA returns" : ""}.`}
         actions={
           <Button disabled={saving} onClick={() => void save()}>
             Save settings
@@ -203,13 +211,18 @@ function SettingsPage() {
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="s-tin">TIN (GST registration number)</FieldLabel>
+              <FieldLabel htmlFor="s-tin">
+                TIN{form.gstRegistered && " (GST registration number)"}
+              </FieldLabel>
               <Input
                 id="s-tin"
                 value={form.tin}
                 onChange={(e) => set("tin", e.target.value)}
-                placeholder="1000000GST501"
+                placeholder={form.gstRegistered ? "1000000GST501" : "1000000"}
               />
+              {form.tin && !printedTin(form.gstRegistered, form.tin) && (
+                <FieldDescription>A GST number: not printed while GST is off.</FieldDescription>
+              )}
             </Field>
             <Field>
               <FieldLabel htmlFor="s-phone">Phone</FieldLabel>
@@ -367,78 +380,86 @@ function SettingsPage() {
         </CardHeader>
         <CardContent>
           <FieldGroup className="grid gap-4 sm:grid-cols-2">
-            <div className="flex min-h-11 items-center gap-2 sm:col-span-2">
-              <Checkbox
-                id="s-gst"
-                checked={form.gstRegistered}
-                onCheckedChange={(c) => set("gstRegistered", c === true)}
-              />
-              <Label htmlFor="s-gst">Registered for GST (documents say "TAX INVOICE")</Label>
+            <div className="flex flex-col gap-1 sm:col-span-2">
+              <div className="flex min-h-11 items-center gap-2">
+                <Checkbox
+                  id="s-gst"
+                  checked={form.gstRegistered}
+                  onCheckedChange={(c) => set("gstRegistered", c === true)}
+                />
+                <Label htmlFor="s-gst">
+                  Registered for GST{form.gstRegistered && ' (documents say "TAX INVOICE")'}
+                </Label>
+              </div>
+              {!form.gstRegistered && (
+                <FieldDescription>
+                  Off: GST is not charged, asked for or shown anywhere. Invoices already issued with
+                  GST keep it.
+                </FieldDescription>
+              )}
+              {form.gstRegistered && !business.gstRegistered && (
+                <FieldDescription>
+                  Products and schedules saved while GST was off carry none: set their rate after
+                  saving.
+                </FieldDescription>
+              )}
             </div>
-            <Field>
-              <FieldLabel htmlFor="s-sector">Sector</FieldLabel>
-              <NativeSelect
-                id="s-sector"
-                className="w-full"
-                value={form.gstSector}
-                onChange={(e) => set("gstSector", e.target.value as "general" | "tourism")}
-              >
-                <NativeSelectOption value="general">
-                  General goods and services (MIRA 205)
-                </NativeSelectOption>
-                <NativeSelectOption value="tourism">
-                  Tourism goods and services (MIRA 206)
-                </NativeSelectOption>
-              </NativeSelect>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="s-period">Filing period</FieldLabel>
-              <NativeSelect
-                id="s-period"
-                className="w-full"
-                value={form.filingPeriod}
-                onChange={(e) => set("filingPeriod", e.target.value as "monthly" | "quarterly")}
-              >
-                <NativeSelectOption value="quarterly">Quarterly</NativeSelectOption>
-                <NativeSelectOption value="monthly">Monthly</NativeSelectOption>
-              </NativeSelect>
-              <FieldDescription>
-                Quarterly while monthly supplies average under MVR 1 million.
-              </FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="s-rate">Default GST rate (%)</FieldLabel>
-              <Input
-                id="s-rate"
-                inputMode="decimal"
-                value={form.defaultTaxRate}
-                onChange={(e) => set("defaultTaxRate", e.target.value)}
-              />
-              <FieldDescription>8 general, 17 tourism (from 1 July 2025).</FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="s-activity">Taxable activity number</FieldLabel>
-              <Input
-                id="s-activity"
-                value={form.taxableActivityNumber}
-                onChange={(e) => set("taxableActivityNumber", e.target.value)}
-              />
-              <FieldDescription>
-                From your GST registration certificate; on MIRA's statements.
-              </FieldDescription>
-            </Field>
-            <Field data-invalid={Boolean(errors.usdRate) || undefined}>
-              <FieldLabel htmlFor="s-usd">Default USD rate (MVR per USD)</FieldLabel>
-              <Input
-                id="s-usd"
-                inputMode="decimal"
-                value={form.usdRate}
-                onChange={(e) => set("usdRate", e.target.value)}
-              />
-              <FieldDescription>
-                {errors.usdRate ?? "Offered on new USD documents; each document keeps its own."}
-              </FieldDescription>
-            </Field>
+            {form.gstRegistered && (
+              <>
+                <Field>
+                  <FieldLabel htmlFor="s-sector">Sector</FieldLabel>
+                  <NativeSelect
+                    id="s-sector"
+                    className="w-full"
+                    value={form.gstSector}
+                    onChange={(e) => set("gstSector", e.target.value as "general" | "tourism")}
+                  >
+                    <NativeSelectOption value="general">
+                      General goods and services (MIRA 205)
+                    </NativeSelectOption>
+                    <NativeSelectOption value="tourism">
+                      Tourism goods and services (MIRA 206)
+                    </NativeSelectOption>
+                  </NativeSelect>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="s-period">Filing period</FieldLabel>
+                  <NativeSelect
+                    id="s-period"
+                    className="w-full"
+                    value={form.filingPeriod}
+                    onChange={(e) => set("filingPeriod", e.target.value as "monthly" | "quarterly")}
+                  >
+                    <NativeSelectOption value="quarterly">Quarterly</NativeSelectOption>
+                    <NativeSelectOption value="monthly">Monthly</NativeSelectOption>
+                  </NativeSelect>
+                  <FieldDescription>
+                    Quarterly while monthly supplies average under MVR 1 million.
+                  </FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="s-rate">Default GST rate (%)</FieldLabel>
+                  <Input
+                    id="s-rate"
+                    inputMode="decimal"
+                    value={form.defaultTaxRate}
+                    onChange={(e) => set("defaultTaxRate", e.target.value)}
+                  />
+                  <FieldDescription>8 general, 17 tourism (from 1 July 2025).</FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="s-activity">Taxable activity number</FieldLabel>
+                  <Input
+                    id="s-activity"
+                    value={form.taxableActivityNumber}
+                    onChange={(e) => set("taxableActivityNumber", e.target.value)}
+                  />
+                  <FieldDescription>
+                    From your GST registration certificate; on MIRA's statements.
+                  </FieldDescription>
+                </Field>
+              </>
+            )}
           </FieldGroup>
         </CardContent>
       </Card>
@@ -643,6 +664,18 @@ function SettingsPage() {
                 value={form.timeZone}
                 onChange={(e) => set("timeZone", e.target.value)}
               />
+            </Field>
+            <Field className="sm:col-span-3" data-invalid={Boolean(errors.usdRate) || undefined}>
+              <FieldLabel htmlFor="s-usd">Default USD rate (MVR per USD)</FieldLabel>
+              <Input
+                id="s-usd"
+                inputMode="decimal"
+                value={form.usdRate}
+                onChange={(e) => set("usdRate", e.target.value)}
+              />
+              <FieldDescription>
+                {errors.usdRate ?? "Offered on new USD documents; each document keeps its own."}
+              </FieldDescription>
             </Field>
             <Field className="sm:col-span-3">
               <FieldLabel htmlFor="s-it">Default invoice terms</FieldLabel>

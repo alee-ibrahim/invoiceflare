@@ -56,3 +56,14 @@ export const IMPORT_COLUMNS: Record<
     optional: ["method", "bank", "reference", "notes"],
   },
 }
+
+const GST_COLUMNS = new Set(["tin", "customer_tin", "gst_rate"])
+
+/** The columns to offer: without GST registration, none about GST or the TINs it needs. */
+export function importColumns(type: ImportType, gstRegistered: boolean) {
+  const { required, optional } = IMPORT_COLUMNS[type]
+  return {
+    required,
+    optional: gstRegistered ? optional : optional.filter((c) => !GST_COLUMNS.has(c)),
+  }
+}

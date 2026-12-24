@@ -7,6 +7,7 @@
  * share", at /s/<token>/a/<attachment id>.
  */
 import { formatDay } from "@/lib/dates"
+import { documentShowsGst, documentTitle } from "@/lib/gst"
 import { formatMoney } from "@/lib/money"
 import { KIND_LABELS, STATUS_LABELS } from "@/lib/status"
 import { sharedAttachments } from "./attachments"
@@ -84,6 +85,7 @@ export async function handlePublic(
   }
 
   const label = KIND_LABELS[doc.kind]
+  const title = documentTitle(doc.kind, documentShowsGst(business.gstRegistered, doc))
   const rows: Array<[string, string]> = [
     [
       doc.kind === "quote" ? "Quote" : doc.kind === "credit_note" ? "Credit note" : "Invoice",
@@ -113,7 +115,7 @@ export async function handlePublic(
   return htmlPage(
     `${label.one} ${doc.number ?? ""} from ${business.name}`,
     `<p style="opacity:.7;margin:0">${escapeHtml(business.name)}</p>
-<h1>${escapeHtml(label.title)} ${escapeHtml(doc.number ?? "")}</h1>
+<h1>${escapeHtml(title)} ${escapeHtml(doc.number ?? "")}</h1>
 <p>For ${escapeHtml(doc.customerName)}</p>
 <table style="border-collapse:collapse;width:100%;margin:0 0 1.25rem">${rows
       .map(

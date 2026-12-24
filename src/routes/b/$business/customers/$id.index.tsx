@@ -54,7 +54,7 @@ import {
   getCustomerFn,
   sendStatementFn,
 } from "@/functions"
-import { useAppInfo, useBusiness, useCan } from "@/hooks/use-app-info"
+import { useAppInfo, useBusiness, useCan, useGst } from "@/hooks/use-app-info"
 import { addMonths, formatDay, formatDayNumeric, startOfMonth } from "@/lib/dates"
 import { formatAmount } from "@/lib/money"
 
@@ -68,6 +68,7 @@ export const Route = createFileRoute("/b/$business/customers/$id/")({
 
 function CustomerPage() {
   const business = useBusiness()
+  const gst = useGst()
   const { customer, invoices, quotes } = Route.useLoaderData()
   const navigate = useNavigate()
   const canWrite = useCan("customers.write")
@@ -90,7 +91,7 @@ function CustomerPage() {
             {customer.archived && <Badge variant="secondary">Archived</Badge>}
           </span>
         }
-        description={[customer.tin && `TIN ${customer.tin}`, customer.currency]
+        description={[gst && customer.tin && `TIN ${customer.tin}`, customer.currency]
           .filter(Boolean)
           .join(" · ")}
         actions={

@@ -39,7 +39,7 @@ import {
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Label } from "@/components/ui/label"
 import { deleteProductFn, listProductsFn, updateProductFn } from "@/functions"
-import { useBusiness, useCan } from "@/hooks/use-app-info"
+import { useBusiness, useCan, useGst } from "@/hooks/use-app-info"
 import { formatRate } from "@/lib/money"
 import type { ProductsSearch } from "@/lib/schemas"
 import { productsSearchSchema } from "@/lib/schemas"
@@ -127,7 +127,11 @@ const columns = helper.columns([
     header: "Unit",
     cell: (i) => i.getValue() || <span className="text-muted-foreground">–</span>,
   }),
-  helper.accessor("taxCategory", { header: "GST", cell: (i) => taxLabel(i.row.original) }),
+  helper.accessor("taxCategory", {
+    id: "taxCategory",
+    header: "GST",
+    cell: (i) => taxLabel(i.row.original),
+  }),
   helper.accessor("lineCount", {
     header: "Lines",
     cell: (i) => (i.getValue() ? i.getValue().toLocaleString("en") : "–"),
@@ -142,6 +146,7 @@ const columns = helper.columns([
     cell: (i) => <Actions product={i.row.original} />,
   }),
 ])
+const withoutGst = columns.filter((c) => c.id !== "taxCategory")
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
   name: { card: "title" },
   active: { card: "badge", className: "w-28", cardShow: (p: Product) => !p.active },
@@ -195,7 +200,12 @@ function ProductsPage() {
     }),
     [business, run, canWrite, canDelete]
   )
-  const table = useTable({ features, columns, data: data.rows, getRowId: (p) => p.id })
+  const table = useTable({
+    features,
+    columns: useGst() ? columns : withoutGst,
+    data: data.rows,
+    getRowId: (p) => p.id,
+  })
   const update = (patch: Partial<ProductsSearch>) =>
     void navigate({
       from: "/b/$business",

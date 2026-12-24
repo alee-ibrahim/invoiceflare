@@ -45,7 +45,7 @@ import {
   useSelection,
 } from "@/components/project-select"
 import { deleteExpenseFn, expenseCategoriesFn, listExpensesFn, projectOptionsFn } from "@/functions"
-import { useBusiness, useCan } from "@/hooks/use-app-info"
+import { useBusiness, useCan, useGst } from "@/hooks/use-app-info"
 import { formatDay } from "@/lib/dates"
 import type { ExpensesSearch } from "@/lib/schemas"
 import { EXPENSE_CATEGORIES, expensesSearchSchema } from "@/lib/schemas"
@@ -166,6 +166,7 @@ const columns = helper.columns([
       ),
   }),
   helper.accessor("gst", {
+    id: "gst",
     header: "GST",
     cell: (i) =>
       i.getValue() ? (
@@ -190,7 +191,7 @@ const columns = helper.columns([
     cell: (i) => <Actions expense={i.row.original} />,
   }),
 ])
-const withSelect = helper.columns([selectColumn, ...columns])
+const withoutGst = columns.filter((c) => c.id !== "gst")
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
   select: { card: "select", className: "w-10" },
   vendor: { card: "title" },
@@ -218,9 +219,14 @@ function ExpensesPage() {
     () => ({ edit: setEditing, remove: setRemoving, canDelete, canWrite }),
     [canDelete, canWrite]
   )
+  const gst = useGst()
+  const shown = React.useMemo(() => {
+    const base = gst ? columns : withoutGst
+    return canAssign ? helper.columns([selectColumn, ...base]) : base
+  }, [gst, canAssign])
   const table = useTable({
     features,
-    columns: canAssign ? withSelect : columns,
+    columns: shown,
     data: page.rows,
     getRowId: (e) => e.id,
   })
@@ -238,7 +244,7 @@ function ExpensesPage() {
     <Page>
       <PageHeader
         title="Expenses"
-        description="What the business spends, with receipts and the GST you can claim back."
+        description={`What the business spends, with receipts${gst ? " and the GST you can claim back" : ""}.`}
         actions={
           canWrite && (
             <Button onClick={() => setEditing(null)}>
@@ -253,7 +259,11 @@ function ExpensesPage() {
           label={filtered ? "Total, filtered" : "Total, all time"}
           value={<Money value={page.sumMvr} />}
         />
-        <StatCard label="GST paid on these" value={<Money value={page.gstMvr} />} />
+        {gst ? (
+          <StatCard label="GST paid on these" value={<Money value={page.gstMvr} />} />
+        ) : (
+          <StatCard label={filtered ? "Expenses, filtered" : "Expenses"} value={page.total} />
+        )}
       </StatGrid>
       <form
         className="grid gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap"

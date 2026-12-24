@@ -4,11 +4,13 @@
  * editable and is what is printed, plus the product's id, which "Sales by
  * item" groups by. Products in use are made inactive rather than deleted.
  */
+import { NO_GST } from "@/lib/gst"
 import { formatMoney } from "@/lib/money"
 import { itemKey, itemOfLine } from "@/lib/products"
 import type { ProductInput, ProductsSearch } from "@/lib/schemas"
 import type { TaxCategory } from "@/lib/totals"
 import { auditStatement } from "./audit"
+import { isGstRegistered } from "./business"
 import { likePattern, newId, now, pageOf, placeholders } from "./db"
 import type { Page, Scope } from "./db"
 import { invalid, notFound } from "./errors"
@@ -132,7 +134,9 @@ async function checkCode(s: Scope, input: ProductInput, id: string | null) {
 
 const taxRateOf = (input: ProductInput) => (input.taxCategory === "standard" ? input.taxRate : 0)
 
-export async function createProduct(s: Scope, input: ProductInput, by: string): Promise<string> {
+/** An unregistered business's new products carry no GST. */
+export async function createProduct(s: Scope, raw: ProductInput, by: string): Promise<string> {
+  const input = (await isGstRegistered(s)) ? raw : { ...raw, ...NO_GST }
   await checkCode(s, input, null)
   const id = newId()
   const t = now()
@@ -168,13 +172,20 @@ export async function createProduct(s: Scope, input: ProductInput, by: string): 
   return id
 }
 
+/**
+ * Without GST registration a product keeps the GST rate it has, unseen and
+ * unused, so that turning GST back on finds it as it was.
+ */
 export async function updateProduct(
   s: Scope,
   id: string,
-  input: ProductInput,
+  raw: ProductInput,
   by: string
 ): Promise<void> {
   const before = await getProductRow(s, id)
+  const input = (await isGstRegistered(s))
+    ? raw
+    : { ...raw, taxCategory: before.tax_category, taxRate: before.tax_rate }
   await checkCode(s, input, id)
   await s.db.batch([
     s.db
@@ -297,6 +308,7 @@ export async function backfillProducts(
   commit: boolean
 ): Promise<BackfillResult> {
   const db = s.db
+  const registered = await isGstRegistered(s)
   // Newest first, so the first line seen for an item gives its rate.
   const { results } = await db
     .prepare(
@@ -323,8 +335,8 @@ export async function backfillProducts(
         name: item.name,
         unit: item.unit,
         rate: Math.max(0, line.rate),
-        taxCategory: line.tax_category,
-        taxRate: line.tax_rate,
+        taxCategory: registered ? line.tax_category : NO_GST.taxCategory,
+        taxRate: registered ? line.tax_rate : NO_GST.taxRate,
         lines: 0,
         existingId: byKey.get(key) ?? null,
       },

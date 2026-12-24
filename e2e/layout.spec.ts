@@ -72,6 +72,70 @@ function inspect() {
   return { overflow: doc.scrollWidth - doc.clientWidth, overlaps }
 }
 
+/**
+ * A business that is not GST-registered ("cove"): no page or form says GST, TIN
+ * or "tax invoice". Settings is left out: it holds the switch. So is the
+ * invoice issued before the switch, which keeps the GST it charged.
+ */
+test("GST off: nothing mentions GST", async ({ page }) => {
+  const C = "/b/cove"
+  const problems: Array<string> = []
+  const check = async (where: string, scope = "body") => {
+    const found = await page.locator(scope).evaluate((root) => {
+      const attrs = [...root.querySelectorAll("[placeholder], [aria-label]")].flatMap((el) => [
+        el.getAttribute("placeholder") ?? "",
+        el.getAttribute("aria-label") ?? "",
+      ])
+      const text = [(root as HTMLElement).innerText, ...attrs].join("\n")
+      return text.match(/.*(GST|\bTIN\b|tax invoice|out.of.scope|zero-rated|input tax).*/gi) ?? []
+    })
+    for (const line of found) problems.push(`${where}: ${line.trim()}`)
+  }
+  const paths = [
+    "",
+    "/invoices",
+    "/invoices/new",
+    "/quotes",
+    "/quotes/new",
+    "/credit-notes",
+    "/credit-notes/new",
+    "/customers",
+    "/customers/new",
+    "/expenses",
+    "/products",
+    "/projects",
+    "/payments",
+    "/recurring",
+    "/recurring/new",
+    "/mira",
+    "/import",
+    ...REPORTS.map((r) => `/reports?report=${r}`),
+  ]
+  const lists = ["invoices", "quotes", "credit-notes", "customers", "projects", "recurring"]
+  for (const list of lists) {
+    await page.goto(`${C}/${list}`, { waitUntil: "networkidle" })
+    const hrefs = await page
+      .locator("main a[href]")
+      .evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))
+    const first = hrefs.find((h) => new RegExp(`^${C}/${list}/\\w{16}$`).test(h))
+    if (first) paths.push(first.slice(C.length))
+  }
+  for (const path of paths) {
+    await page.goto(C + path, { waitUntil: "networkidle" })
+    await check(path || "/")
+  }
+  for (const [path, button] of [
+    ["/expenses", "Record expense"],
+    ["/products", "Add product"],
+  ] as const) {
+    await page.goto(C + path, { waitUntil: "networkidle" })
+    await page.getByRole("button", { name: button }).first().click()
+    await page.getByRole("dialog").waitFor()
+    await check(`${path} dialog`, "[role=dialog]")
+  }
+  expect(problems).toEqual([])
+})
+
 for (const width of WIDTHS) {
   test.describe(`${width} px`, () => {
     test.use({ viewport: { width, height: 800 } })
@@ -94,6 +158,13 @@ for (const width of WIDTHS) {
         `${B}/recurring/new`,
         `${B}/mira`,
         "/b/reef/mira",
+        "/b/cove",
+        "/b/cove/mira",
+        "/b/cove/invoices/new",
+        "/b/cove/recurring/new",
+        "/b/cove/expenses",
+        "/b/cove/products",
+        "/b/cove/settings",
         `${B}/settings`,
         `${B}/users`,
         `${B}/audit`,

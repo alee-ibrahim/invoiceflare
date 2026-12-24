@@ -11,15 +11,25 @@ import {
 
 /**
  * Stat tiles: two to a row on phones (a lone last tile takes the whole row),
- * `cols` to a row from `sm` (or `xl` for four).
+ * `cols` to a row from `sm` (or `xl` for four). `stack` puts them under each other
+ * from `lg`, for a side column with only two.
  */
-export function StatGrid({ children, cols = 3 }: { children: React.ReactNode; cols?: 2 | 3 | 4 }) {
+export function StatGrid({
+  children,
+  cols = 3,
+  stack = false,
+}: {
+  children: React.ReactNode
+  cols?: 2 | 3 | 4
+  stack?: boolean
+}) {
   return (
     <div
       className={cn(
         "grid grid-cols-2 gap-2 sm:gap-4 [&>*:last-child:nth-child(odd)]:col-span-2",
         cols === 3 && "sm:grid-cols-3 sm:[&>*:last-child:nth-child(odd)]:col-span-1",
-        cols === 4 && "xl:grid-cols-4"
+        cols === 4 && "xl:grid-cols-4",
+        stack && "lg:grid-cols-1"
       )}
     >
       {children}

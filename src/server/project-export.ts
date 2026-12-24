@@ -22,30 +22,32 @@ function rangeText(range: DateRange): string {
 
 export function projectSheets(
   p: ProjectDetail,
-  businessName: string,
+  business: { name: string; gstRegistered: boolean },
   range: DateRange
 ): Array<Sheet> {
   const f = p.figures!
+  const gst = business.gstRegistered
   const summary: Sheet = {
     name: "Summary",
     boldFirstRow: false,
     cols: [34, 18],
     rows: [
       [{ v: p.name, s: "title" }],
-      [businessName],
+      [business.name],
       ["Client", p.customerName ?? "–"],
       ["Status", p.status === "active" ? "Active" : "Closed"],
       ["Dates", rangeText(range)],
       [],
       head("Figure (MVR)", "Amount"),
-      ["Invoiced (incl. GST, less credit notes)", money(f.invoiced)],
+      [`Invoiced (${gst ? "incl. GST, " : ""}less credit notes)`, money(f.invoiced)],
       ["Payments received", money(f.received)],
       ["Outstanding on open invoices", money(f.outstanding)],
-      ["Expenses (incl. GST)", money(f.expenses)],
+      [`Expenses${gst ? " (incl. GST)" : ""}`, money(f.expenses)],
       [{ v: "Balance (received − expenses)", s: "bold" }, money(f.balance)],
       [],
-      ["Sales (excl. GST)", money(f.sales)],
-      ["Expenses (excl. claimable GST)", money(f.expensesExGst)],
+      [`Sales${gst ? " (excl. GST)" : ""}`, money(f.sales)],
+      // Without GST this would only repeat the expenses above.
+      ...(gst ? [["Expenses (excl. claimable GST)", money(f.expensesExGst)]] : []),
       [{ v: "Profit (sales − expenses)", s: "bold" }, money(f.profit)],
       ...(p.budget !== null
         ? [
@@ -99,16 +101,23 @@ export function projectSheets(
   const expenses: Sheet = {
     name: "Expenses",
     boldFirstRow: false,
-    cols: [14, 26, 22, 36, 16, 14],
+    cols: [14, 26, 22, 36, 16, ...(gst ? [14] : [])],
     rows: [
-      head("Date", "Paid to", "Category", "Description", "Amount (MVR)", "GST (MVR)"),
+      head(
+        "Date",
+        "Paid to",
+        "Category",
+        "Description",
+        "Amount (MVR)",
+        ...(gst ? ["GST (MVR)"] : [])
+      ),
       ...p.expenses.map((e) => [
         day(e.date),
         e.vendor,
         e.category,
         e.description,
         money(e.amountMvr),
-        money(e.gstMvr),
+        ...(gst ? [money(e.gstMvr)] : []),
       ]),
     ],
   }

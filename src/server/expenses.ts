@@ -3,6 +3,7 @@ import { formatMoney, toMvr } from "@/lib/money"
 import type { ExpenseInput, ExpensesSearch } from "@/lib/schemas"
 import { attachmentsCleanup, deleteObjects } from "./attachments"
 import { auditStatement } from "./audit"
+import { isGstRegistered } from "./business"
 import { likePattern, newId, now, pageOf } from "./db"
 import type { Page, Scope } from "./db"
 import { invalid, notFound } from "./errors"
@@ -195,13 +196,35 @@ function check(input: ExpenseInput) {
   }
 }
 
+type Priced = Pick<ExpenseInput, "currency" | "exchangeRate" | "amount" | "gst" | "gstClaimable">
+
+/**
+ * What an unregistered business may save as an expense's GST: none. Editing one
+ * recorded while it was registered keeps the GST it has (hidden, and back when
+ * GST is turned on again) as long as what was paid is unchanged.
+ */
+export function gstToKeep(
+  input: Priced,
+  before?: Priced
+): Pick<ExpenseInput, "gst" | "gstClaimable"> {
+  const samePrice =
+    before !== undefined &&
+    before.amount === input.amount &&
+    before.currency === input.currency &&
+    before.exchangeRate === input.exchangeRate
+  return samePrice
+    ? { gst: before.gst, gstClaimable: before.gstClaimable }
+    : { gst: 0, gstClaimable: false }
+}
+
 export async function createExpense(
   s: Scope,
-  input: ExpenseInput,
+  raw: ExpenseInput,
   by: string,
   recurringId: string | null = null
 ): Promise<string> {
   const db = s.db
+  const input = (await isGstRegistered(s)) ? raw : { ...raw, ...gstToKeep(raw) }
   check(input)
   const projectId = await checkProject(s, input.projectId)
   const id = newId()
@@ -253,12 +276,21 @@ export async function createExpense(
 export async function updateExpense(
   s: Scope,
   id: string,
-  input: ExpenseInput,
+  raw: ExpenseInput,
   by: string
 ): Promise<void> {
   const db = s.db
-  check(input)
   const before = await getExpenseRow(s, id)
+  const input = (await isGstRegistered(s))
+    ? raw
+    : {
+        ...raw,
+        ...gstToKeep(raw, toExpense(before)),
+        vendorTin: before.vendor_tin,
+        gstRate: before.gst_rate,
+        expenditure: before.expenditure,
+      }
+  check(input)
   const projectId =
     input.projectId === undefined ? before.project_id : await checkProject(s, input.projectId)
   await db.batch([

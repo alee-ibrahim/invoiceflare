@@ -10,9 +10,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { runImportFn } from "@/functions"
 import { parseCsv, parseXlsx, toCsv } from "@/lib/sheets"
 import type { ImportType } from "@/lib/imports"
-import { IMPORT_COLUMNS, IMPORT_TYPES } from "@/lib/imports"
+import { IMPORT_TYPES, importColumns } from "@/lib/imports"
 import type { ImportResult } from "@/server/importer"
-import { useBusiness } from "@/hooks/use-app-info"
+import { useBusiness, useGst } from "@/hooks/use-app-info"
 
 export const Route = createFileRoute("/b/$business/import")({
   head: () => ({ meta: [{ title: "Import · invoiceflare" }] }),
@@ -147,8 +147,19 @@ const SAMPLES: Record<ImportType, Array<Array<string>>> = {
   ],
 }
 
-function download(type: ImportType) {
-  const blob = new Blob([toCsv(SAMPLES[type])], { type: "text/csv;charset=utf-8" })
+/** The template's rows; without GST registration, only the columns offered and a payment to match. */
+function sample(type: ImportType, gst: boolean) {
+  if (gst) return SAMPLES[type]
+  const { required, optional } = importColumns(type, gst)
+  const rows = SAMPLES[type]
+  const keep = rows[0]!.map((c) => required.includes(c) || optional.includes(c))
+  return rows.map((row) =>
+    row.filter((_, i) => keep[i]).map((cell) => (cell === "123120.00" ? "115500.00" : cell))
+  )
+}
+
+function download(type: ImportType, gst: boolean) {
+  const blob = new Blob([toCsv(sample(type, gst))], { type: "text/csv;charset=utf-8" })
   const url = URL.createObjectURL(blob)
   const a = document.createElement("a")
   a.href = url
@@ -165,7 +176,8 @@ function ImportPage() {
   const [fileName, setFileName] = React.useState("")
   const [result, setResult] = React.useState<ImportResult | null>(null)
   const [busy, setBusy] = React.useState(false)
-  const columns = IMPORT_COLUMNS[type]
+  const gst = useGst()
+  const columns = importColumns(type, gst)
 
   async function readFile(file: File) {
     setResult(null)
@@ -242,7 +254,7 @@ function ImportPage() {
                 <span className="font-medium text-foreground">Optional:</span>{" "}
                 {columns.optional.join(", ")}
               </div>
-              <Button variant="link" className="h-auto px-0" onClick={() => download(type)}>
+              <Button variant="link" className="h-auto px-0" onClick={() => download(type, gst)}>
                 Download a template
               </Button>
             </div>

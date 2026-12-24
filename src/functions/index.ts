@@ -867,11 +867,13 @@ export const reportFn = createServerFn({ method: "GET" })
     })
   )
 
+/** Null for a business that is not GST-registered: it has no return. */
 export const gstReturnFn = createServerFn({ method: "GET" })
   .validator(biz.extend({ period: periodSchema }))
   .handler(({ context, data }) =>
     secure(context, data.business, "reports.read", async (call) => {
       const business = await getBusiness(call.s)
+      if (!business.gstRegistered) return null
       return {
         ret: await gstReturn(call.s, data.period),
         business: {

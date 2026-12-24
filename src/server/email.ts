@@ -13,6 +13,7 @@
  *
  * Every attempt, sent or failed, is written to email_log.
  */
+import { printedTin } from "@/lib/gst"
 import { auditStatement } from "./audit"
 import type { Business } from "./business"
 import { newId, now } from "./db"
@@ -272,11 +273,8 @@ export function mailHtml(
   const button = link
     ? `<p style="margin:20px 0"><a href="${escapeHtml(link)}" style="background:#171717;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;display:inline-block">${escapeHtml(linkLabel)}</a></p>`
     : ""
-  const footer = [
-    business.name,
-    business.address.replace(/\n/g, ", "),
-    business.tin ? `TIN ${business.tin}` : "",
-  ]
+  const tin = printedTin(business.gstRegistered, business.tin)
+  const footer = [business.name, business.address.replace(/\n/g, ", "), tin ? `TIN ${tin}` : ""]
     .filter(Boolean)
     .map(escapeHtml)
     .join(" · ")

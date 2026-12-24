@@ -180,7 +180,7 @@ export const expenseSchema = z.object({
   currency: currencySchema.default("MVR"),
   exchangeRate: fxSchema.default(10_000),
   amount: moneySchema.refine((v) => v >= 0, "Enter the amount."),
-  gst: moneySchema.refine((v) => v >= 0, "GST can't be negative."),
+  gst: moneySchema.refine((v) => v >= 0, "GST can't be negative.").default(0),
   gstClaimable: z.boolean().default(true),
   /** The rate the supplier charged (basis points); default 8%. */
   gstRate: rateBpSchema.optional(),

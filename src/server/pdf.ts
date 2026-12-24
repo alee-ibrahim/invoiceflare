@@ -6,15 +6,16 @@
  * INVOICE", the supplier's and the buyer's name, address and TIN, the invoice
  * number and date, each line's description and quantity, the value before and
  * after GST and the GST charged, and the MVR figures when it is in another
- * currency.
+ * currency. A business that is not GST-registered gets a plain invoice, with
+ * nothing about GST on it (src/lib/gst.ts).
  */
 import type { PDFFont, PDFImage, PDFPage, RGB } from "pdf-lib"
 import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib"
 import { formatDayNumeric } from "@/lib/dates"
 import type { DocumentDesign } from "@/lib/design"
 import { fitLogo, hexToRgb, inkOn, letterheadShowsName, tint } from "@/lib/design"
+import { documentShowsGst, documentTitle, printedTin } from "@/lib/gst"
 import { formatAmount, formatFx, formatQuantity, formatRate } from "@/lib/money"
-import { KIND_LABELS } from "@/lib/status"
 import { TAX_CATEGORY_LABELS } from "@/lib/totals"
 import type { Business } from "./business"
 import type { Statement } from "./customers"
@@ -314,16 +315,30 @@ function cellX(col: Column) {
   return col.align === "right" ? col.x + col.width - CELL_PAD : col.x + CELL_PAD
 }
 
-/** The line-item table of a quote, invoice or credit note. The last column is the amount. */
-export function documentColumns(currency: string): Array<Column> {
+const GST_COLUMN_WIDTH = 40
+
+/**
+ * The line-item table of a quote, invoice or credit note. The last column is
+ * the amount. Without GST its column goes and the description takes the width.
+ */
+export function documentColumns(currency: string, showsGst = true): Array<Column> {
+  const gst: Array<Column> = showsGst
+    ? [{ label: "GST", x: 0, width: GST_COLUMN_WIDTH, align: "right" }]
+    : []
+  const gstWidth = showsGst ? GST_COLUMN_WIDTH : 0
   const content = RIGHT - MARGIN
   return placeColumns([
     { label: "#", x: 0, width: 18, align: "left" },
-    { label: "DESCRIPTION", x: 0, width: content - 18 - 46 - 60 - 74 - 40 - 82, align: "left" },
+    {
+      label: "DESCRIPTION",
+      x: 0,
+      width: content - 18 - 46 - 60 - 74 - gstWidth - 82,
+      align: "left",
+    },
     { label: "UNIT", x: 0, width: 46, align: "left" },
     { label: "QTY", x: 0, width: 60, align: "right" },
     { label: `RATE ${currency}`, x: 0, width: 74, align: "right" },
-    { label: "GST", x: 0, width: 40, align: "right" },
+    ...gst,
     { label: `AMOUNT ${currency}`, x: 0, width: 82, align: "right" },
   ])
 }
@@ -454,7 +469,11 @@ export interface PdfAssets {
   logo: { bytes: Uint8Array; type: string } | null
 }
 
-/** The totals rows of a document: sub total, GST by rate, total, then payments and the MVR equivalent. */
+/**
+ * The totals rows of a document: sub total, GST by rate, total, then payments
+ * and the MVR equivalent. Without GST the sub total is the total, so only the
+ * total is shown.
+ */
 export function documentTotalsRows(
   doc: Pick<
     DocumentDetail,
@@ -471,12 +490,13 @@ export function documentTotalsRows(
     | "subtotalMvr"
     | "taxTotalMvr"
     | "totalMvr"
-  >
+  >,
+  showsGst = true
 ): Array<TotalsRow> {
-  const rows: Array<TotalsRow> = [
-    { label: "Sub Total (excl. GST)", value: formatAmount(doc.subtotal) },
-  ]
-  for (const b of doc.buckets) {
+  const rows: Array<TotalsRow> = showsGst
+    ? [{ label: "Sub Total (excl. GST)", value: formatAmount(doc.subtotal) }]
+    : []
+  for (const b of showsGst ? doc.buckets : []) {
     rows.push(
       b.category === "standard"
         ? {
@@ -490,7 +510,7 @@ export function documentTotalsRows(
     )
   }
   rows.push({
-    label: `Total (incl. GST) ${doc.currency}`,
+    label: showsGst ? `Total (incl. GST) ${doc.currency}` : `Total ${doc.currency}`,
     value: formatAmount(doc.total),
     strong: true,
   })
@@ -503,7 +523,14 @@ export function documentTotalsRows(
       strong: true,
     })
   }
-  if (doc.currency !== "MVR") {
+  if (doc.currency !== "MVR" && !showsGst) {
+    rows.push({
+      label: `Total in MVR at ${formatFx(doc.exchangeRate)} per ${doc.currency}`,
+      value: formatAmount(doc.totalMvr),
+      small: true,
+      gapBefore: 8,
+    })
+  } else if (doc.currency !== "MVR") {
     rows.push(
       {
         label: `MVR equivalent at ${formatFx(doc.exchangeRate)} MVR per ${doc.currency}`,
@@ -519,15 +546,16 @@ export function documentTotalsRows(
   return rows
 }
 
-/** A quote, tax invoice or credit note. */
+/** A quote, invoice (a tax invoice when it shows GST) or credit note. */
 export async function documentPdf(
-  business: Business,
+  from: Business,
   doc: DocumentDetail,
   assets: PdfAssets
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create()
-  const label = KIND_LABELS[doc.kind]
-  const title = doc.kind === "invoice" && !business.gstRegistered ? "INVOICE" : label.title
+  const showsGst = documentShowsGst(from.gstRegistered, doc)
+  const business = { ...from, tin: printedTin(showsGst, from.tin) }
+  const title = documentTitle(doc.kind, showsGst)
   pdf.setTitle(`${title} ${doc.number ?? "DRAFT"}`)
   pdf.setAuthor(business.name)
   pdf.setCreator("invoiceflare")
@@ -539,7 +567,7 @@ export async function documentPdf(
   const logo = await embedLogo(pdf, assets.logo)
 
   const content = RIGHT - MARGIN
-  const columns = documentColumns(doc.currency)
+  const columns = documentColumns(doc.currency, showsGst)
 
   const c = new Canvas(pdf, fonts, palette(business.design), (canvas) => {
     canvas.text(`${title} ${doc.number ?? ""} (continued)`, MARGIN, { size: 9, bold: true })
@@ -572,10 +600,10 @@ export async function documentPdf(
     doc.kind === "quote" ? "QUOTATION FOR" : "BILL TO",
     doc.customerName,
     doc.customerAddress,
-    doc.customerTin
+    showsGst ? doc.customerTin : ""
   )
 
-  const totals = documentTotalsRows(doc)
+  const totals = documentTotalsRows(doc, showsGst)
   const totalsSpace = totalsHeight(totals)
 
   c.need(HEADER_HEIGHT + rowHeight(1))
@@ -597,17 +625,19 @@ export async function documentPdf(
     cell(columns[2]!, line.unit)
     cell(columns[3]!, formatQuantity(line.quantity))
     cell(columns[4]!, formatAmount(line.rate))
-    cell(
-      columns[5]!,
-      line.taxCategory === "standard"
-        ? formatRate(line.taxRate)
-        : line.taxCategory === "zero"
-          ? "0%"
-          : line.taxCategory === "exempt"
-            ? "Exempt"
-            : "O/S"
-    )
-    cell(columns[6]!, formatAmount(line.amount))
+    if (showsGst) {
+      cell(
+        columns[5]!,
+        line.taxCategory === "standard"
+          ? formatRate(line.taxRate)
+          : line.taxCategory === "zero"
+            ? "0%"
+            : line.taxCategory === "exempt"
+              ? "Exempt"
+              : "O/S"
+      )
+    }
+    cell(columns[columns.length - 1]!, formatAmount(line.amount))
     c.y = top - height
     c.rule(c.y)
   })
@@ -659,10 +689,11 @@ export async function documentPdf(
 
 /** A statement of account: date, bill number, amount, settled, balance. */
 export async function statementPdf(
-  business: Business,
+  from: Business,
   statement: Statement,
   assets: PdfAssets
 ): Promise<Uint8Array> {
+  const business = { ...from, tin: printedTin(from.gstRegistered, from.tin) }
   const pdf = await PDFDocument.create()
   pdf.setTitle(`Statement ${statement.customer.name}`)
   pdf.setAuthor(business.name)
@@ -700,7 +731,7 @@ export async function statementPdf(
     "STATEMENT FOR",
     statement.customer.name,
     statement.customer.address,
-    statement.customer.tin
+    business.gstRegistered ? statement.customer.tin : ""
   )
 
   const totals: Array<TotalsRow> = [

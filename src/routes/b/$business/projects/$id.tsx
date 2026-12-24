@@ -538,7 +538,10 @@ function ProjectPage() {
               <CardContent className="flex flex-col gap-1 text-xs text-muted-foreground">
                 <p>Balance is payments received on its invoices less its expenses, by date paid.</p>
                 <p>Outstanding is still owed on its open invoices, and not in the balance.</p>
-                <p>Profit is sales less expenses without GST, as in Profit and loss.</p>
+                <p>
+                  Profit is sales less expenses{info.business.gstRegistered && " without GST"}, as
+                  in Profit and loss.
+                </p>
               </CardContent>
             </Card>
           )}

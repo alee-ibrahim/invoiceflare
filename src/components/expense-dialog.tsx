@@ -25,7 +25,7 @@ import { Label } from "@/components/ui/label"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { createExpenseFn, updateExpenseFn } from "@/functions"
-import { useAppInfo, useBusiness } from "@/hooks/use-app-info"
+import { useAppInfo, useBusiness, useGst } from "@/hooks/use-app-info"
 import { FX_SCALE, formatFx, minorToDecimal, parseFx, parseMoney } from "@/lib/money"
 import type { ExpenseInput } from "@/lib/schemas"
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS, PAYMENT_METHOD_LABELS } from "@/lib/schemas"
@@ -56,6 +56,7 @@ function ExpenseDialogBody({
 }) {
   const business = useBusiness()
   const info = useAppInfo()
+  const registered = useGst()
   const { run, busy } = useAction()
   const [date, setDate] = React.useState(existing?.date ?? info.today)
   const [vendor, setVendor] = React.useState(existing?.vendor ?? "")
@@ -104,7 +105,7 @@ function ExpenseDialogBody({
   async function save() {
     const e: Record<string, string> = {}
     const amountMinor = parseMoney(amount)
-    const gstMinor = gst.trim() ? parseMoney(gst) : 0
+    const gstMinor = registered && gst.trim() ? parseMoney(gst) : 0
     const fxValue = currency === "MVR" ? FX_SCALE : parseFx(fx)
     if (!vendor.trim()) e.vendor = "Who was paid?"
     if (amountMinor === null || amountMinor < 0) e.amount = "Enter the total paid."
@@ -124,7 +125,7 @@ function ExpenseDialogBody({
       exchangeRate: fxValue!,
       amount: amountMinor!,
       gst: gstMinor!,
-      gstClaimable: claimable,
+      gstClaimable: registered && claimable,
       gstRate,
       expenditure,
       paymentMethod: method,
@@ -156,7 +157,7 @@ function ExpenseDialogBody({
         <DialogHeader>
           <DialogTitle>{existing ? "Edit expense" : "Record an expense"}</DialogTitle>
           <DialogDescription>
-            Enter the receipt's total. GST is the tax shown on it.
+            Enter the receipt's total.{registered && " GST is the tax shown on it."}
           </DialogDescription>
         </DialogHeader>
         <FieldGroup className="grid gap-4 sm:grid-cols-2">
@@ -237,7 +238,9 @@ function ExpenseDialogBody({
             <div className="hidden sm:block" />
           )}
           <Field data-invalid={Boolean(errors.amount) || undefined}>
-            <FieldLabel htmlFor="ex-amount">Total paid, incl. GST ({currency})</FieldLabel>
+            <FieldLabel htmlFor="ex-amount">
+              Total paid{registered && ", incl. GST"} ({currency})
+            </FieldLabel>
             <Input
               id="ex-amount"
               inputMode="decimal"
@@ -249,26 +252,34 @@ function ExpenseDialogBody({
               <FieldDescription className="text-destructive">{errors.amount}</FieldDescription>
             )}
           </Field>
-          <Field data-invalid={Boolean(errors.gst) || undefined}>
-            <FieldLabel htmlFor="ex-gst">GST on the receipt ({currency})</FieldLabel>
-            <Input
-              id="ex-gst"
-              inputMode="decimal"
-              value={gst}
-              onChange={(e) => {
-                setGst(e.target.value)
-                setGstTouched(true)
-              }}
-              placeholder="0.00"
-            />
-            <FieldDescription>
-              {errors.gst ?? "Filled in at the default rate; change it to match the receipt."}
-            </FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="ex-tin">Supplier TIN</FieldLabel>
-            <Input id="ex-tin" value={vendorTin} onChange={(e) => setVendorTin(e.target.value)} />
-          </Field>
+          {registered && (
+            <>
+              <Field data-invalid={Boolean(errors.gst) || undefined}>
+                <FieldLabel htmlFor="ex-gst">GST on the receipt ({currency})</FieldLabel>
+                <Input
+                  id="ex-gst"
+                  inputMode="decimal"
+                  value={gst}
+                  onChange={(e) => {
+                    setGst(e.target.value)
+                    setGstTouched(true)
+                  }}
+                  placeholder="0.00"
+                />
+                <FieldDescription>
+                  {errors.gst ?? "Filled in at the default rate; change it to match the receipt."}
+                </FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="ex-tin">Supplier TIN</FieldLabel>
+                <Input
+                  id="ex-tin"
+                  value={vendorTin}
+                  onChange={(e) => setVendorTin(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
           <Field>
             <FieldLabel htmlFor="ex-bill">Bill / invoice number</FieldLabel>
             <Input
@@ -277,48 +288,53 @@ function ExpenseDialogBody({
               onChange={(e) => setBillNumber(e.target.value)}
             />
           </Field>
-          <Field>
-            <FieldLabel htmlFor="ex-rate">GST rate charged</FieldLabel>
-            <NativeSelect
-              id="ex-rate"
-              className="w-full"
-              value={String(gstRate)}
-              onChange={(e) => setGstRate(Number(e.target.value))}
-            >
-              {[600, 800, 1200, 1600, 1700].map((r) => (
-                <NativeSelectOption key={r} value={r}>
-                  {r / 100}%
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="ex-kind">Expenditure</FieldLabel>
-            <NativeSelect
-              id="ex-kind"
-              className="w-full"
-              value={expenditure}
-              onChange={(e) => setExpenditure(e.target.value as "revenue" | "capital")}
-            >
-              <NativeSelectOption value="revenue">Revenue (running costs)</NativeSelectOption>
-              <NativeSelectOption value="capital">Capital (assets)</NativeSelectOption>
-            </NativeSelect>
-          </Field>
-          <div className="flex min-h-11 items-start gap-2 sm:col-span-2">
-            <Checkbox
-              id="ex-claim"
-              checked={claimable}
-              onCheckedChange={(c) => setClaimable(c === true)}
-              className="mt-0.5"
-            />
-            <div className="grid gap-1">
-              <Label htmlFor="ex-claim">Claim the GST as input tax</Label>
-              <p className="text-xs text-muted-foreground">
-                Only with a full tax invoice (supplier and your TIN on it), for your taxable
-                business.
-              </p>
-            </div>
-          </div>
+          {/* The rate, the kind and the claim are for MIRA's Input Tax Statement. */}
+          {registered && (
+            <>
+              <Field>
+                <FieldLabel htmlFor="ex-rate">GST rate charged</FieldLabel>
+                <NativeSelect
+                  id="ex-rate"
+                  className="w-full"
+                  value={String(gstRate)}
+                  onChange={(e) => setGstRate(Number(e.target.value))}
+                >
+                  {[600, 800, 1200, 1600, 1700].map((r) => (
+                    <NativeSelectOption key={r} value={r}>
+                      {r / 100}%
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="ex-kind">Expenditure</FieldLabel>
+                <NativeSelect
+                  id="ex-kind"
+                  className="w-full"
+                  value={expenditure}
+                  onChange={(e) => setExpenditure(e.target.value as "revenue" | "capital")}
+                >
+                  <NativeSelectOption value="revenue">Revenue (running costs)</NativeSelectOption>
+                  <NativeSelectOption value="capital">Capital (assets)</NativeSelectOption>
+                </NativeSelect>
+              </Field>
+              <div className="flex min-h-11 items-start gap-2 sm:col-span-2">
+                <Checkbox
+                  id="ex-claim"
+                  checked={claimable}
+                  onCheckedChange={(c) => setClaimable(c === true)}
+                  className="mt-0.5"
+                />
+                <div className="grid gap-1">
+                  <Label htmlFor="ex-claim">Claim the GST as input tax</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Only with a full tax invoice (supplier and your TIN on it), for your taxable
+                    business.
+                  </p>
+                </div>
+              </div>
+            </>
+          )}
           {projects.length > 0 && (
             <Field className="sm:col-span-2">
               <FieldLabel htmlFor="ex-project">Project</FieldLabel>

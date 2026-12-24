@@ -249,7 +249,7 @@ export async function handleConsoleRoute(
         )
       }
       return fileResponse(
-        toXlsx(projectSheets(project, business.name, range)),
+        toXlsx(projectSheets(project, business, range)),
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         `${name}.xlsx`,
         true
@@ -265,8 +265,9 @@ export async function handleConsoleRoute(
       const period = m[1]!
       const part = m[2] as "input-tax-statement" | "output-tax-statement" | "gst-return"
       if (!isPeriodId(period)) throw invalid("Not a period.")
-      const ret = await gstReturn(s, period)
       const business = await getBusiness(s)
+      if (!business.gstRegistered) throw notFound("That export")
+      const ret = await gstReturn(s, period)
       const who = {
         tin: business.tin,
         name: business.name,

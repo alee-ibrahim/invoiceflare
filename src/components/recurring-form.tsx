@@ -18,8 +18,9 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { deleteRecurringFn, saveRecurringFn } from "@/functions"
-import { useAppInfo, useBusiness, useCan } from "@/hooks/use-app-info"
+import { useAppInfo, useBusiness, useCan, useGst } from "@/hooks/use-app-info"
 import { formatDay } from "@/lib/dates"
+import { NO_GST } from "@/lib/gst"
 import { RATE_PRESETS } from "@/lib/mira"
 import {
   FX_SCALE,
@@ -79,6 +80,7 @@ export function RecurringForm({
 }) {
   const business = useBusiness()
   const info = useAppInfo()
+  const registered = useGst()
   const navigate = useNavigate()
   const router = useRouter()
   const canDelete = useCan("delete")
@@ -180,7 +182,7 @@ export function RecurringForm({
     unit: l.unit.trim(),
     quantity: parseQuantity(l.quantity),
     rate: parseMoney(l.rate),
-    ...parseTax(l.tax),
+    ...(registered ? parseTax(l.tax) : NO_GST),
     productId: l.productId,
   }))
   const total = computeTotals(
@@ -211,7 +213,7 @@ export function RecurringForm({
     }
     if (kind === "expense") {
       const amountMinor = parseMoney(amount)
-      const gstMinor = gst.trim() ? parseMoney(gst) : 0
+      const gstMinor = registered && gst.trim() ? parseMoney(gst) : 0
       if (!vendor.trim()) return "Who is paid?"
       if (amountMinor === null || amountMinor < 0) return "Enter the amount."
       if (gstMinor === null || gstMinor > amountMinor) return "Check the GST."
@@ -229,7 +231,7 @@ export function RecurringForm({
           exchangeRate: fxValue,
           amount: amountMinor,
           gst: gstMinor,
-          gstClaimable: claimable,
+          gstClaimable: registered && claimable,
           paymentMethod: method,
           projectId: projectId || null,
         },
@@ -490,7 +492,7 @@ export function RecurringForm({
               {lines.map((l, i) => (
                 <div
                   key={l.key}
-                  className="grid grid-cols-2 gap-2 rounded-lg border p-3 @2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_7rem_9rem_2.5rem] @2xl:border-0 @2xl:p-0"
+                  className={`grid grid-cols-2 gap-2 rounded-lg border p-3 @2xl:border-0 @2xl:p-0 ${registered ? "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_7rem_9rem_2.5rem]" : "@2xl:grid-cols-[minmax(0,1fr)_5rem_6rem_7rem_2.5rem]"}`}
                 >
                   <div className="col-span-2 flex min-w-0 gap-2 @2xl:col-span-1">
                     <Input
@@ -552,28 +554,31 @@ export function RecurringForm({
                       )
                     }
                   />
-                  <NativeSelect
-                    className="w-full"
-                    value={l.tax}
-                    aria-label={`Line ${i + 1} GST`}
-                    onChange={(e) =>
-                      setLines((ls) =>
-                        ls.map((x) => (x.key === l.key ? { ...x, tax: e.target.value } : x))
-                      )
-                    }
-                  >
-                    {RATE_PRESETS.map((p) => (
-                      <NativeSelectOption key={p.rate} value={`standard:${p.rate}`}>
-                        {p.label}
-                      </NativeSelectOption>
-                    ))}
-                    <NativeSelectOption value="zero">Zero-rated</NativeSelectOption>
-                    <NativeSelectOption value="exempt">Exempt</NativeSelectOption>
-                    <NativeSelectOption value="out_of_scope">Out of scope</NativeSelectOption>
-                  </NativeSelect>
+                  {registered && (
+                    <NativeSelect
+                      className="w-full"
+                      value={l.tax}
+                      aria-label={`Line ${i + 1} GST`}
+                      onChange={(e) =>
+                        setLines((ls) =>
+                          ls.map((x) => (x.key === l.key ? { ...x, tax: e.target.value } : x))
+                        )
+                      }
+                    >
+                      {RATE_PRESETS.map((p) => (
+                        <NativeSelectOption key={p.rate} value={`standard:${p.rate}`}>
+                          {p.label}
+                        </NativeSelectOption>
+                      ))}
+                      <NativeSelectOption value="zero">Zero-rated</NativeSelectOption>
+                      <NativeSelectOption value="exempt">Exempt</NativeSelectOption>
+                      <NativeSelectOption value="out_of_scope">Out of scope</NativeSelectOption>
+                    </NativeSelect>
+                  )}
                   <Button
                     variant="ghost"
                     size="icon"
+                    className={registered ? undefined : "justify-self-end"}
                     aria-label={`Remove line ${i + 1}`}
                     disabled={lines.length === 1}
                     onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
@@ -636,14 +641,16 @@ export function RecurringForm({
                 <FieldLabel htmlFor="rc-vendor">Paid to</FieldLabel>
                 <Input id="rc-vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} />
               </Field>
-              <Field>
-                <FieldLabel htmlFor="rc-vtin">Supplier TIN</FieldLabel>
-                <Input
-                  id="rc-vtin"
-                  value={vendorTin}
-                  onChange={(e) => setVendorTin(e.target.value)}
-                />
-              </Field>
+              {registered && (
+                <Field>
+                  <FieldLabel htmlFor="rc-vtin">Supplier TIN</FieldLabel>
+                  <Input
+                    id="rc-vtin"
+                    value={vendorTin}
+                    onChange={(e) => setVendorTin(e.target.value)}
+                  />
+                </Field>
+              )}
               <Field>
                 <FieldLabel htmlFor="rc-cat">Category</FieldLabel>
                 <NativeSelect
@@ -697,10 +704,11 @@ export function RecurringForm({
                   />
                 </Field>
               ) : (
-                <div className="hidden sm:block" />
+                // Keeps the total and its GST side by side.
+                registered && <div className="hidden sm:block" />
               )}
-              <Field>
-                <FieldLabel htmlFor="rc-amount">Total incl. GST</FieldLabel>
+              <Field className={!registered && currency === "MVR" ? "sm:col-span-2" : undefined}>
+                <FieldLabel htmlFor="rc-amount">Total{registered && " incl. GST"}</FieldLabel>
                 <Input
                   id="rc-amount"
                   inputMode="decimal"
@@ -712,23 +720,27 @@ export function RecurringForm({
                   }}
                 />
               </Field>
-              <Field>
-                <FieldLabel htmlFor="rc-gst">GST</FieldLabel>
-                <Input
-                  id="rc-gst"
-                  inputMode="decimal"
-                  value={gst}
-                  onChange={(e) => setGst(e.target.value)}
-                />
-              </Field>
-              <div className="flex min-h-11 items-center gap-2 sm:col-span-2">
-                <Checkbox
-                  id="rc-claim"
-                  checked={claimable}
-                  onCheckedChange={(c) => setClaimable(c === true)}
-                />
-                <Label htmlFor="rc-claim">Claim the GST as input tax</Label>
-              </div>
+              {registered && (
+                <>
+                  <Field>
+                    <FieldLabel htmlFor="rc-gst">GST</FieldLabel>
+                    <Input
+                      id="rc-gst"
+                      inputMode="decimal"
+                      value={gst}
+                      onChange={(e) => setGst(e.target.value)}
+                    />
+                  </Field>
+                  <div className="flex min-h-11 items-center gap-2 sm:col-span-2">
+                    <Checkbox
+                      id="rc-claim"
+                      checked={claimable}
+                      onCheckedChange={(c) => setClaimable(c === true)}
+                    />
+                    <Label htmlFor="rc-claim">Claim the GST as input tax</Label>
+                  </div>
+                </>
+              )}
               <Field className="sm:col-span-2">
                 <FieldLabel htmlFor="rc-desc">Description</FieldLabel>
                 <Textarea
