@@ -707,7 +707,7 @@ export function RecurringForm({
                 // Keeps the total and its GST side by side.
                 registered && <div className="hidden sm:block" />
               )}
-              <Field>
+              <Field className={!registered && currency === "MVR" ? "sm:col-span-2" : undefined}>
                 <FieldLabel htmlFor="rc-amount">Total{registered && " incl. GST"}</FieldLabel>
                 <Input
                   id="rc-amount"

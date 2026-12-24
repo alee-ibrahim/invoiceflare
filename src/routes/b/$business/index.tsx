@@ -209,7 +209,7 @@ function DashboardPage() {
               count={figures.openCount}
               today={info.today}
             />
-            <StatGrid cols={2}>
+            <StatGrid cols={2} stack={!figures.gst}>
               <Stat
                 label="Overdue"
                 value={<Money value={figures.overdue} />}
