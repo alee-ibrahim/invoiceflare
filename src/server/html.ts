@@ -27,10 +27,7 @@ export function htmlPage(title: string, body: string, status = 200): Response {
   a.button { display: inline-block; padding: .6rem 1.1rem; border-radius: .5rem; background: #171717; color: #fff;
              text-decoration: none; margin: 0 .25rem .5rem 0; min-height: 44px; box-sizing: border-box; line-height: 1.5; }
   a.button.secondary { background: transparent; color: inherit; border: 1px solid rgba(127,127,127,.4); }
-  .paid { width: fit-content; margin: 1.25rem auto; padding: .4rem 1.25rem; border: 3px double; border-radius: .5rem;
-          color: #047857; opacity: .9; transform: rotate(-8deg); text-align: center; font-weight: 600; font-size: .75rem; line-height: 1; }
-  .paid b { display: block; font-size: 1.5rem; line-height: 1; font-weight: 800; letter-spacing: .1em; margin-bottom: .25rem; }
-  @media (prefers-color-scheme: dark) { a.button { background: #fafafa; color: #171717; } .paid { color: #34d399; } }
+  @media (prefers-color-scheme: dark) { a.button { background: #fafafa; color: #171717; } }
   button { font: inherit; padding: .5rem 1rem; border-radius: .5rem; border: 0; cursor: pointer;
            background: #dc2626; color: #fff; }
 </style>

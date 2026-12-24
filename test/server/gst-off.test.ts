@@ -257,7 +257,7 @@ describe("what an unregistered business shows", () => {
     const page = await handlePublic(new Request(`https://i.example.com/s/${token}`), env(), null)
     const html = await page.text()
     expect(page.status).toBe(200)
-    expect(html).toContain("<h1>INVOICE ")
+    expect(html).toContain("<h1>INVOICE</h1>")
     expect(html).not.toMatch(GST_WORDING)
 
     const business = await getBusiness(s)

@@ -1,12 +1,10 @@
 /** The geometry of the PDF totals block: aligned to the line-item table, one grid for every row. */
 import { describe, expect, it } from "vite-plus/test"
+import { addressLines, deduction, documentTotalsRows } from "@/server/document-content"
 import {
   CELL_PAD,
   TOTALS_GAP,
-  addressLines,
-  deduction,
   documentColumns,
-  documentTotalsRows,
   layoutTotals,
   totalsGrid,
   totalsHeight,

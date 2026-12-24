@@ -7,19 +7,20 @@
  * number and date, each line's description and quantity, the value before and
  * after GST and the GST charged, and the MVR figures when it is in another
  * currency. A business that is not GST-registered gets a plain invoice, with
- * nothing about GST on it (src/lib/gst.ts).
+ * nothing about GST on it (src/lib/gst.ts). What a document says comes from
+ * document-content.ts, shared with its public page; this file only draws it.
  */
 import type { PDFFont, PDFImage, PDFPage, RGB } from "pdf-lib"
 import { PDFDocument, StandardFonts, degrees, rgb } from "pdf-lib"
 import { formatDayNumeric } from "@/lib/dates"
 import type { DocumentDesign } from "@/lib/design"
 import { fitLogo, hexToRgb, inkOn, letterheadShowsName, tint } from "@/lib/design"
-import { documentShowsGst, documentTitle, printedTin } from "@/lib/gst"
-import { formatAmount, formatFx, formatQuantity, formatRate } from "@/lib/money"
-import { paidStamp } from "@/lib/status"
-import { TAX_CATEGORY_LABELS } from "@/lib/totals"
+import { printedTin } from "@/lib/gst"
+import { formatAmount } from "@/lib/money"
 import type { Business } from "./business"
 import type { Statement } from "./customers"
+import type { DocumentContent, TotalsRow } from "./document-content"
+import { addressLines, businessDetails, documentContent } from "./document-content"
 import type { DocumentDetail } from "./documents"
 
 const A4 = { width: 595.28, height: 841.89 }
@@ -173,12 +174,15 @@ const RIGHT = A4.width - MARGIN
 /** Logo, business name and details on the left; the title block on the right. Returns the lowest y used. */
 function drawLetterhead(
   c: Canvas,
-  business: Business,
+  design: DocumentDesign,
   logo: PDFImage | null,
-  title: string,
-  facts: Array<[string, string]>
+  {
+    title,
+    facts,
+    businessName,
+    businessDetails: details,
+  }: Pick<DocumentContent, "title" | "facts" | "businessName" | "businessDetails">
 ) {
-  const design = business.design
   const top = c.y
   let leftY = top
   if (logo) {
@@ -187,17 +191,11 @@ function drawLetterhead(
     leftY = top - h - 6
   }
   if (letterheadShowsName(design, logo !== null)) {
-    c.text(business.name || "Your business", MARGIN, { size: 15, bold: true, y: leftY - 6 })
+    c.text(businessName, MARGIN, { size: 15, bold: true, y: leftY - 6 })
     leftY -= 22
   } else {
     leftY -= 6
   }
-  const details = [
-    ...business.address.split("\n").filter(Boolean),
-    business.phone ? `Phone: ${business.phone}` : "",
-    business.email,
-    business.tin ? `TIN: ${business.tin}` : "",
-  ].filter(Boolean)
   for (const line of details) {
     for (const piece of wrap(line, c.fonts.regular, 8.5, 250)) {
       c.text(piece, MARGIN, { size: 8.5, color: MUTED, y: leftY })
@@ -216,16 +214,7 @@ function drawLetterhead(
   c.y = Math.min(leftY, rightY) - 10
 }
 
-/** The address lines worth printing under `name`: blank lines and lines that only repeat the name are left out. */
-export function addressLines(name: string, address: string): Array<string> {
-  const same = (a: string) => a.trim().replace(/\s+/g, " ").toLowerCase()
-  return address
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l && same(l) !== same(name))
-}
-
-function drawParty(c: Canvas, heading: string, name: string, address: string, tin: string) {
+function drawParty(c: Canvas, { heading, name, address, tin }: DocumentContent["party"]) {
   c.need(70)
   c.rule()
   c.y -= 16
@@ -233,7 +222,7 @@ function drawParty(c: Canvas, heading: string, name: string, address: string, ti
   c.y -= 14
   c.text(name, MARGIN, { size: 10.5, bold: true })
   c.y -= 12.5
-  for (const line of addressLines(name, address)) {
+  for (const line of address) {
     for (const piece of wrap(line, c.fonts.regular, 8.5, 300)) {
       c.text(piece, MARGIN, { size: 8.5, color: MUTED })
       c.y -= 11.5
@@ -443,17 +432,6 @@ export function totalsGrid(columns: Array<Column>, from: number): TotalsGrid {
   }
 }
 
-export interface TotalsRow {
-  label: string
-  value: string
-  /** Shaded and bold: the total and the balance. */
-  strong?: boolean
-  /** The smaller print of the MVR equivalent. */
-  small?: boolean
-  /** Extra space above this row, to start a group. */
-  gapBefore?: number
-}
-
 /** Space between the table's last rule and the first totals row. */
 export const TOTALS_GAP = 8
 const TOTALS_ROW = 18
@@ -522,103 +500,20 @@ function drawTotals(c: Canvas, grid: TotalsGrid, rows: Array<TotalsRow>) {
   if (last) c.y = last.top - last.height
 }
 
-/** An amount taken off a total: "(324,000.00)". */
-export function deduction(minor: number): string {
-  return `(${formatAmount(minor)})`
-}
-
 export interface PdfAssets {
   logo: { bytes: Uint8Array; type: string } | null
 }
 
-/**
- * The totals rows of a document: sub total, GST by rate, total, then payments
- * and the MVR equivalent. Without GST the sub total is the total, so only the
- * total is shown.
- */
-export function documentTotalsRows(
-  doc: Pick<
-    DocumentDetail,
-    | "kind"
-    | "status"
-    | "currency"
-    | "exchangeRate"
-    | "subtotal"
-    | "total"
-    | "buckets"
-    | "paid"
-    | "credited"
-    | "balance"
-    | "subtotalMvr"
-    | "taxTotalMvr"
-    | "totalMvr"
-  >,
-  showsGst = true
-): Array<TotalsRow> {
-  const rows: Array<TotalsRow> = showsGst
-    ? [{ label: "Sub Total (excl. GST)", value: formatAmount(doc.subtotal) }]
-    : []
-  for (const b of showsGst ? doc.buckets : []) {
-    rows.push(
-      b.category === "standard"
-        ? {
-            label: `GST ${formatRate(b.taxRate)} on ${formatAmount(b.taxable)}`,
-            value: formatAmount(b.tax),
-          }
-        : {
-            label: `${TAX_CATEGORY_LABELS[b.category]}, no GST, on ${formatAmount(b.taxable)}`,
-            value: formatAmount(0),
-          }
-    )
-  }
-  rows.push({
-    label: showsGst ? `Total (incl. GST) ${doc.currency}` : `Total ${doc.currency}`,
-    value: formatAmount(doc.total),
-    strong: true,
-  })
-  if (doc.kind === "invoice" && doc.status !== "draft" && (doc.credited > 0 || doc.paid > 0)) {
-    if (doc.credited > 0) rows.push({ label: "Less credit notes", value: deduction(doc.credited) })
-    if (doc.paid > 0) rows.push({ label: "Less payments received", value: deduction(doc.paid) })
-    rows.push({
-      label: `Balance due ${doc.currency}`,
-      value: formatAmount(doc.balance),
-      strong: true,
-    })
-  }
-  if (doc.currency !== "MVR" && !showsGst) {
-    rows.push({
-      label: `Total in MVR at ${formatFx(doc.exchangeRate)} per ${doc.currency}`,
-      value: formatAmount(doc.totalMvr),
-      small: true,
-      gapBefore: 8,
-    })
-  } else if (doc.currency !== "MVR") {
-    rows.push(
-      {
-        label: `MVR equivalent at ${formatFx(doc.exchangeRate)} MVR per ${doc.currency}`,
-        value: "",
-        small: true,
-        gapBefore: 8,
-      },
-      { label: "Value excl. GST (MVR)", value: formatAmount(doc.subtotalMvr), small: true },
-      { label: "GST (MVR)", value: formatAmount(doc.taxTotalMvr), small: true },
-      { label: "Total incl. GST (MVR)", value: formatAmount(doc.totalMvr), small: true }
-    )
-  }
-  return rows
-}
-
 /** A quote, invoice (a tax invoice when it shows GST) or credit note. */
 export async function documentPdf(
-  from: Business,
+  business: Business,
   doc: DocumentDetail,
   assets: PdfAssets
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.create()
-  const showsGst = documentShowsGst(from.gstRegistered, doc)
-  const business = { ...from, tin: printedTin(showsGst, from.tin) }
-  const title = documentTitle(doc.kind, showsGst)
-  pdf.setTitle(`${title} ${doc.number ?? "DRAFT"}`)
+  const content = documentContent(business, doc)
+  const { title } = content
+  pdf.setTitle(`${title} ${content.number}`)
   pdf.setAuthor(business.name)
   pdf.setCreator("invoiceflare")
   pdf.setProducer("invoiceflare")
@@ -628,8 +523,7 @@ export async function documentPdf(
   }
   const logo = await embedLogo(pdf, assets.logo)
 
-  const content = RIGHT - MARGIN
-  const columns = documentColumns(doc.currency, showsGst)
+  const columns = documentColumns(doc.currency, content.showsGst)
 
   const c = new Canvas(pdf, fonts, palette(business.design), (canvas) => {
     canvas.text(`${title} ${doc.number ?? ""} (continued)`, MARGIN, { size: 9, bold: true })
@@ -637,69 +531,30 @@ export async function documentPdf(
     drawHeader(canvas, columns)
   })
 
-  const facts: Array<[string, string]> = [
-    [
-      doc.kind === "quote"
-        ? "Quote No"
-        : doc.kind === "credit_note"
-          ? "Credit Note No"
-          : "Invoice No",
-      doc.number ?? "DRAFT",
-    ],
-    ["Date", formatDayNumeric(doc.issueDate)],
-  ]
-  if (doc.kind === "invoice" && doc.dueDate) facts.push(["Due date", formatDayNumeric(doc.dueDate)])
-  if (doc.kind === "quote" && doc.validUntil)
-    facts.push(["Valid until", formatDayNumeric(doc.validUntil)])
-  if (doc.kind === "credit_note" && doc.creditedInvoice) {
-    facts.push(["For invoice", doc.creditedInvoice.number ?? ""])
-  }
-  if (doc.reference) facts.push(["Reference", doc.reference])
-  facts.push(["Currency", doc.currency])
-  drawLetterhead(c, business, logo, title, facts)
-  drawParty(
-    c,
-    doc.kind === "quote" ? "QUOTATION FOR" : "BILL TO",
-    doc.customerName,
-    doc.customerAddress,
-    showsGst ? doc.customerTin : ""
-  )
+  drawLetterhead(c, business.design, logo, content)
+  drawParty(c, content.party)
 
-  const totals = documentTotalsRows(doc, showsGst)
+  const { totals } = content
   const totalsSpace = totalsHeight(totals)
 
   c.need(HEADER_HEIGHT + rowHeight(1))
   drawHeader(c, columns)
-  doc.lines.forEach((line, i) => {
-    const descLines = wrap(line.description, fonts.regular, 8.5, columns[1]!.width - CELL_PAD * 2)
+  content.lines.forEach((cells, i) => {
+    const descLines = wrap(cells[1]!, fonts.regular, 8.5, columns[1]!.width - CELL_PAD * 2)
     const height = rowHeight(descLines.length)
     // The last line goes over with the totals rather than leave them alone on a page.
-    c.need(height + (i === doc.lines.length - 1 ? totalsSpace : 0))
+    c.need(height + (i === content.lines.length - 1 ? totalsSpace : 0))
     const top = c.y
     const first = top - LINE_PAD - 8.5 * CAP
-    const cell = (col: Column, value: string) => {
-      c.text(value, cellX(col), { size: 8.5, align: col.align, y: first })
-    }
-    cell(columns[0]!, String(i + 1))
-    descLines.forEach((d, j) =>
-      c.text(d, cellX(columns[1]!), { size: 8.5, y: first - j * LINE_LEADING })
-    )
-    cell(columns[2]!, line.unit)
-    cell(columns[3]!, formatQuantity(line.quantity))
-    cell(columns[4]!, formatAmount(line.rate))
-    if (showsGst) {
-      cell(
-        columns[5]!,
-        line.taxCategory === "standard"
-          ? formatRate(line.taxRate)
-          : line.taxCategory === "zero"
-            ? "0%"
-            : line.taxCategory === "exempt"
-              ? "Exempt"
-              : "O/S"
-      )
-    }
-    cell(columns[columns.length - 1]!, formatAmount(line.amount))
+    columns.forEach((col, k) => {
+      if (k === 1) {
+        descLines.forEach((d, j) =>
+          c.text(d, cellX(col), { size: 8.5, y: first - j * LINE_LEADING })
+        )
+      } else {
+        c.text(cells[k]!, cellX(col), { size: 8.5, align: col.align, y: first })
+      }
+    })
     c.y = top - height
     c.rule(c.y)
   })
@@ -707,14 +562,12 @@ export async function documentPdf(
   // Totals: a grid under the QTY to AMOUNT columns, values on the amount column's edge.
   c.need(totalsSpace)
   const grid = totalsGrid(columns, 3)
-  const paid = paidStamp(doc)
-  if (paid) drawPaidStamp(c, layoutPaidStamp(grid, totals, c.y), paid.date)
+  if (content.paid) drawPaidStamp(c, layoutPaidStamp(grid, totals, c.y), content.paid.date)
   drawTotals(c, grid, totals)
   c.y -= 8
 
-  const block = (heading: string, body: string) => {
-    if (!body.trim()) return
-    const lines = wrap(body, fonts.regular, 8.5, content)
+  for (const { heading, body } of content.blocks) {
+    const lines = wrap(body, fonts.regular, 8.5, RIGHT - MARGIN)
     c.need(24 + Math.min(lines.length, 4) * 11)
     c.y -= 10
     c.text(heading, MARGIN, { size: 7.5, bold: true, color: MUTED })
@@ -726,29 +579,15 @@ export async function documentPdf(
     }
   }
 
-  if (doc.kind !== "quote" || business.bankAccounts.length) {
-    const banks = business.bankAccounts
-      .filter((b) => b.currency === doc.currency || business.bankAccounts.length <= 2)
-      .map((b) => `${b.bank}: ${b.accountName}, ${b.accountNumber} (${b.currency})`)
-      .join("\n")
-    if (doc.kind !== "credit_note") block("PAYMENT DETAILS", banks)
-  }
-  block("NOTES", doc.notes)
-  block(doc.kind === "quote" ? "TERMS OF QUOTATION" : "TERMS", doc.terms)
-  if (business.footerNote) {
+  if (content.footerNote) {
     c.need(24)
     c.y -= 14
-    c.text(business.footerNote, A4.width / 2, { size: 9, bold: true, align: "center" })
+    c.text(content.footerNote, A4.width / 2, { size: 9, bold: true, align: "center" })
   }
 
   if (doc.status === "draft") watermark(c, "DRAFT")
   if (doc.status === "void") watermark(c, "VOID")
-  footer(
-    c,
-    [business.name, business.tin ? `TIN ${business.tin}` : "", `${title} ${doc.number ?? "DRAFT"}`]
-      .filter(Boolean)
-      .join("  ·  ")
-  )
+  footer(c, content.footer)
   return pdf.save()
 }
 
@@ -786,18 +625,22 @@ export async function statementPdf(
     canvas.y -= 18
     drawHeader(canvas, columns)
   })
-  drawLetterhead(c, business, logo, "STATEMENT", [
-    ["From", formatDayNumeric(statement.from)],
-    ["To", formatDayNumeric(statement.to)],
-    ["Currency", "MVR"],
-  ])
-  drawParty(
-    c,
-    "STATEMENT FOR",
-    statement.customer.name,
-    statement.customer.address,
-    business.gstRegistered ? statement.customer.tin : ""
-  )
+  drawLetterhead(c, business.design, logo, {
+    title: "STATEMENT",
+    facts: [
+      ["From", formatDayNumeric(statement.from)],
+      ["To", formatDayNumeric(statement.to)],
+      ["Currency", "MVR"],
+    ],
+    businessName: business.name || "Your business",
+    businessDetails: businessDetails(business, business.tin),
+  })
+  drawParty(c, {
+    heading: "STATEMENT FOR",
+    name: statement.customer.name,
+    address: addressLines(statement.customer.name, statement.customer.address),
+    tin: business.gstRegistered ? statement.customer.tin : "",
+  })
 
   const totals: Array<TotalsRow> = [
     { label: "Balance due (MVR)", value: formatAmount(statement.closing), strong: true },
