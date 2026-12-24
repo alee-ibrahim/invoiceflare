@@ -16,6 +16,7 @@ import type { DocumentDesign } from "@/lib/design"
 import { fitLogo, hexToRgb, inkOn, letterheadShowsName, tint } from "@/lib/design"
 import { documentShowsGst, documentTitle, printedTin } from "@/lib/gst"
 import { formatAmount, formatFx, formatQuantity, formatRate } from "@/lib/money"
+import { paidStamp } from "@/lib/status"
 import { TAX_CATEGORY_LABELS } from "@/lib/totals"
 import type { Business } from "./business"
 import type { Statement } from "./customers"
@@ -264,7 +265,68 @@ function footer(c: Canvas, left: string) {
   })
 }
 
-function stamp(c: Canvas, word: string) {
+const STAMP = { width: 124, height: 46, angle: 8 }
+const STAMP_GREEN = rgb(0.02, 0.52, 0.3)
+
+/**
+ * Where the PAID stamp goes: the middle of the space left of the totals, which
+ * is always empty. A paid invoice's totals have at least three rows (total,
+ * payments, balance), so the tilted stamp fits beside them and moves nothing.
+ */
+export function layoutPaidStamp(grid: TotalsGrid, rows: Array<TotalsRow>, tableBottom: number) {
+  const x = (MARGIN + grid.left) / 2
+  const y = tableBottom - (TOTALS_GAP + totalsHeight(rows)) / 2
+  const angle = (STAMP.angle * Math.PI) / 180
+  const halfWidth = (STAMP.width * Math.cos(angle) + STAMP.height * Math.sin(angle)) / 2
+  const halfHeight = (STAMP.width * Math.sin(angle) + STAMP.height * Math.cos(angle)) / 2
+  return {
+    x,
+    y,
+    /** What the tilted stamp covers. */
+    box: { left: x - halfWidth, right: x + halfWidth, bottom: y - halfHeight, top: y + halfHeight },
+  }
+}
+
+/** A rubber stamp centred on (x, y): PAID and the last payment's date in a double outline. */
+function drawPaidStamp(c: Canvas, { x, y }: { x: number; y: number }, date: string) {
+  const rotate = degrees(STAMP.angle)
+  const opacity = 0.8
+  const outline = (inset: number, radius: number, borderWidth: number) => {
+    const w = STAMP.width / 2 - inset
+    const h = STAMP.height / 2 - inset
+    const r = radius
+    const path = `M ${-w + r} ${-h} L ${w - r} ${-h} Q ${w} ${-h} ${w} ${-h + r} L ${w} ${h - r} Q ${w} ${h} ${w - r} ${h} L ${-w + r} ${h} Q ${-w} ${h} ${-w} ${h - r} L ${-w} ${-h + r} Q ${-w} ${-h} ${-w + r} ${-h} Z`
+    c.page.drawSvgPath(path, {
+      x,
+      y,
+      rotate,
+      borderColor: STAMP_GREEN,
+      borderWidth,
+      borderOpacity: opacity,
+    })
+  }
+  outline(1, 7, 2)
+  outline(4, 4.5, 0.6)
+  const angle = (STAMP.angle * Math.PI) / 180
+  /** Text centred across the stamp, its baseline `dy` above the middle. */
+  const line = (value: string, size: number, font: PDFFont, dy: number) => {
+    const dx = -font.widthOfTextAtSize(value, size) / 2
+    c.page.drawText(value, {
+      x: x + dx * Math.cos(angle) - dy * Math.sin(angle),
+      y: y + dx * Math.sin(angle) + dy * Math.cos(angle),
+      size,
+      font,
+      color: STAMP_GREEN,
+      opacity,
+      rotate,
+    })
+  }
+  line("PAID", 24, c.fonts.bold, -3.5)
+  line(formatDayNumeric(date), 8, c.fonts.bold, -14.5)
+}
+
+/** A faint word across every page, for a document that is not in force. */
+function watermark(c: Canvas, word: string) {
   for (const page of c.pages) {
     const size = 90
     const w = c.fonts.bold.widthOfTextAtSize(word, size)
@@ -644,7 +706,10 @@ export async function documentPdf(
 
   // Totals: a grid under the QTY to AMOUNT columns, values on the amount column's edge.
   c.need(totalsSpace)
-  drawTotals(c, totalsGrid(columns, 3), totals)
+  const grid = totalsGrid(columns, 3)
+  const paid = paidStamp(doc)
+  if (paid) drawPaidStamp(c, layoutPaidStamp(grid, totals, c.y), paid.date)
+  drawTotals(c, grid, totals)
   c.y -= 8
 
   const block = (heading: string, body: string) => {
@@ -676,8 +741,8 @@ export async function documentPdf(
     c.text(business.footerNote, A4.width / 2, { size: 9, bold: true, align: "center" })
   }
 
-  if (doc.status === "draft") stamp(c, "DRAFT")
-  if (doc.status === "void") stamp(c, "VOID")
+  if (doc.status === "draft") watermark(c, "DRAFT")
+  if (doc.status === "void") watermark(c, "VOID")
   footer(
     c,
     [business.name, business.tin ? `TIN ${business.tin}` : "", `${title} ${doc.number ?? "DRAFT"}`]

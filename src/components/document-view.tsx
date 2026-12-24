@@ -25,6 +25,7 @@ import { ConfirmDialog, PaymentDialog, SendDialog, useAction } from "@/component
 import { DETAIL_PATHS, EDIT_PATHS, KIND_PATHS } from "@/components/document-table"
 import { Money } from "@/components/money"
 import { Page, PageHeader } from "@/components/page-header"
+import { PaidStamp } from "@/components/paid-stamp"
 import { ProjectSelect } from "@/components/project-select"
 import { StatusBadge } from "@/components/status-badge"
 import { Badge } from "@/components/ui/badge"
@@ -58,7 +59,7 @@ import { LOGO_PREVIEW_HEIGHT, hexToRgb, inkOn, letterheadShowsName } from "@/lib
 import { documentShowsGst, documentTitle, printedTin } from "@/lib/gst"
 import { formatAmount, formatFx, formatMoney, formatQuantity, formatRate } from "@/lib/money"
 import { methodLabel } from "@/lib/schemas"
-import { KIND_LABELS } from "@/lib/status"
+import { KIND_LABELS, paidStamp } from "@/lib/status"
 import { TAX_CATEGORY_LABELS } from "@/lib/totals"
 import { formatDateTime } from "@/lib/time"
 import type { DocumentDetail } from "@/server/documents"
@@ -757,6 +758,7 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
   const info = useAppInfo()
   const showsGst = documentShowsGst(useGst(), doc)
   const tin = printedTin(showsGst, info.business.tin)
+  const paid = paidStamp(doc)
   const design = info.business.design
   const accent = hexToRgb(design.accent)
   const headerStyle = accent
@@ -884,55 +886,62 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
           ))}
         </ul>
 
-        <div className="flex flex-col gap-1.5 text-sm sm:ml-auto sm:w-80">
-          {/* Without GST the subtotal is the total: one row says it. */}
-          {showsGst && (
-            <>
-              <Row
-                label="Subtotal (excl. GST)"
-                value={<Money value={doc.subtotal} currency={doc.currency} />}
-              />
-              {doc.buckets.map((b) => (
-                <Row
-                  key={`${b.category}:${b.taxRate}`}
-                  label={
-                    b.category === "standard"
-                      ? `GST ${formatRate(b.taxRate)} on ${formatAmount(b.taxable)}`
-                      : `${TAX_CATEGORY_LABELS[b.category]} value`
-                  }
-                  value={
-                    <Money
-                      value={b.category === "standard" ? b.tax : b.taxable}
-                      currency={doc.currency}
-                    />
-                  }
-                />
-              ))}
-              <Separator className="my-1" />
-            </>
-          )}
-          <Row
-            label={
-              <span className="font-semibold text-foreground">
-                Total{showsGst && " (incl. GST)"}
-              </span>
-            }
-            value={
-              <Money
-                value={doc.total}
-                currency={doc.currency}
-                className="text-base font-semibold"
-              />
-            }
-          />
-          {doc.currency !== "MVR" && (
-            <div className="mt-1 rounded-md bg-muted/60 p-2 text-xs text-muted-foreground">
-              At {formatFx(doc.exchangeRate)} MVR per {doc.currency}:{" "}
-              {showsGst &&
-                `value ${formatMoney(doc.subtotalMvr, "MVR")}, GST ${formatMoney(doc.taxTotalMvr, "MVR")}, total `}
-              {formatMoney(doc.totalMvr, "MVR")}.
+        <div className="flex flex-wrap items-center gap-4">
+          {paid && (
+            <div className="mx-auto px-2 py-3">
+              <PaidStamp date={paid.date} />
             </div>
           )}
+          <div className="flex w-full flex-col gap-1.5 text-sm sm:ml-auto sm:w-80">
+            {/* Without GST the subtotal is the total: one row says it. */}
+            {showsGst && (
+              <>
+                <Row
+                  label="Subtotal (excl. GST)"
+                  value={<Money value={doc.subtotal} currency={doc.currency} />}
+                />
+                {doc.buckets.map((b) => (
+                  <Row
+                    key={`${b.category}:${b.taxRate}`}
+                    label={
+                      b.category === "standard"
+                        ? `GST ${formatRate(b.taxRate)} on ${formatAmount(b.taxable)}`
+                        : `${TAX_CATEGORY_LABELS[b.category]} value`
+                    }
+                    value={
+                      <Money
+                        value={b.category === "standard" ? b.tax : b.taxable}
+                        currency={doc.currency}
+                      />
+                    }
+                  />
+                ))}
+                <Separator className="my-1" />
+              </>
+            )}
+            <Row
+              label={
+                <span className="font-semibold text-foreground">
+                  Total{showsGst && " (incl. GST)"}
+                </span>
+              }
+              value={
+                <Money
+                  value={doc.total}
+                  currency={doc.currency}
+                  className="text-base font-semibold"
+                />
+              }
+            />
+            {doc.currency !== "MVR" && (
+              <div className="mt-1 rounded-md bg-muted/60 p-2 text-xs text-muted-foreground">
+                At {formatFx(doc.exchangeRate)} MVR per {doc.currency}:{" "}
+                {showsGst &&
+                  `value ${formatMoney(doc.subtotalMvr, "MVR")}, GST ${formatMoney(doc.taxTotalMvr, "MVR")}, total `}
+                {formatMoney(doc.totalMvr, "MVR")}.
+              </div>
+            )}
+          </div>
         </div>
 
         {(doc.notes || doc.terms) && (

@@ -3,7 +3,6 @@
  * carries GST whatever it is sent, nothing it prints or sends mentions it,
  * and turning the setting off and on again changes no stored record.
  */
-import { PDFArray, PDFDocument, PDFRawStream, decodePDFRawStream } from "pdf-lib"
 import { beforeEach, describe, expect, it } from "vite-plus/test"
 import type { DocumentInput, ExpenseInput, ProductInput, RecurringInput } from "@/lib/schemas"
 import type { DocumentKind } from "@/lib/status"
@@ -33,6 +32,7 @@ import { handleConsoleRoute } from "@/server/routes"
 import type { AppEnv } from "@/server/send"
 import { defaultMail } from "@/server/send"
 import { publicEnv, setupBindings } from "../helpers/bindings"
+import { pdfText } from "../helpers/pdf"
 
 const bindings = setupBindings()
 const BY = "owner@example.com"
@@ -140,25 +140,6 @@ const row = (id: string) =>
   s.db.prepare("SELECT * FROM documents WHERE id = ?").bind(id).first<Record<string, unknown>>()
 const lineRows = async (id: string) =>
   (await s.db.prepare("SELECT * FROM document_lines WHERE document_id = ?").bind(id).all()).results
-
-/** Every string drawn on a PDF's pages (the standard fonts are written as WinAnsi hex). */
-async function pdfText(bytes: Uint8Array): Promise<string> {
-  const pdf = await PDFDocument.load(bytes)
-  const out: Array<string> = [pdf.getTitle() ?? ""]
-  for (const page of pdf.getPages()) {
-    const contents = page.node.Contents()
-    const streams = contents instanceof PDFArray ? contents.asArray() : [contents]
-    for (const ref of streams) {
-      const stream = ref instanceof PDFRawStream ? ref : pdf.context.lookup(ref)
-      if (!(stream instanceof PDFRawStream)) continue
-      const code = new TextDecoder("latin1").decode(decodePDFRawStream(stream).decode())
-      for (const [, hex] of code.matchAll(/<([0-9A-Fa-f]+)> Tj/g)) {
-        out.push(hex!.replace(/../g, (h) => String.fromCharCode(parseInt(h, 16))))
-      }
-    }
-  }
-  return out.join("\n")
-}
 
 const invoicePdf = async (id: string) =>
   pdfText(await documentPdf(await getBusiness(s), await getDocument(s, id), { logo: null }))
