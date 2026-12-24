@@ -42,6 +42,21 @@ export function invoiceStatus(invoice: InvoiceFigures, today: string): InvoiceSt
   return "sent"
 }
 
+/**
+ * Whether a document gets the PAID stamp, and the last payment's date to print
+ * under it. Worked out each time and never stored, so removing a payment takes
+ * the stamp away. An invoice settled by credit notes alone has the status
+ * "paid", but nobody paid it, so it gets no stamp.
+ */
+export function paidStamp(doc: {
+  kind: DocumentKind
+  status: string
+  payments: ReadonlyArray<{ date: string }>
+}): { date: string } | null {
+  if (doc.kind !== "invoice" || doc.status !== "paid" || !doc.payments.length) return null
+  return { date: doc.payments.reduce((last, p) => (p.date > last ? p.date : last), "") }
+}
+
 /** A sent quote past its validity date has expired. Accepted or declined ones stay put. */
 export function quoteStatus(quote: { status: string; validUntil: string | null }, today: string) {
   if (quote.status === "sent" && quote.validUntil && quote.validUntil < today) return "expired"

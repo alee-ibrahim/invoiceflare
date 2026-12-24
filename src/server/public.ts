@@ -9,7 +9,7 @@
 import { formatDay } from "@/lib/dates"
 import { documentShowsGst, documentTitle } from "@/lib/gst"
 import { formatMoney } from "@/lib/money"
-import { KIND_LABELS, STATUS_LABELS } from "@/lib/status"
+import { KIND_LABELS, STATUS_LABELS, paidStamp } from "@/lib/status"
 import { sharedAttachments } from "./attachments"
 import { getBusiness } from "./business"
 import { documentByToken, getDocument } from "./documents"
@@ -111,6 +111,10 @@ export async function handlePublic(
             ""
           )}</ul><p>Please quote <b>${escapeHtml(doc.number ?? "")}</b> as the reference.</p>`
       : ""
+  const paid = paidStamp(doc)
+  const stamp = paid
+    ? `<div class="paid" role="img" aria-label="Paid, last payment ${formatDay(paid.date)}"><b>PAID</b>${formatDay(paid.date)}</div>`
+    : ""
   const pdfHref = `${url.pathname}.pdf`
   return htmlPage(
     `${label.one} ${doc.number ?? ""} from ${business.name}`,
@@ -123,6 +127,7 @@ export async function handlePublic(
           `<tr><td style="padding:.35rem 0;opacity:.7">${escapeHtml(k)}</td><td style="padding:.35rem 0;text-align:right;font-weight:600">${escapeHtml(v)}</td></tr>`
       )
       .join("")}</table>
+${stamp}
 <p><a class="button" href="${escapeHtml(pdfHref)}">View PDF</a> <a class="button secondary" href="${escapeHtml(pdfHref)}?download">Download</a></p>
 ${
   files.length

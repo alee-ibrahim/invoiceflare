@@ -30,6 +30,9 @@ easy to break.
   corrections are credit notes or voids. Numbers are taken with one `UPDATE … RETURNING`.
 - **An invoice's status follows its figures** (`invoiceStatus` in `src/lib/status.ts`): call
   `refreshInvoice` after anything that changes payments or credits.
+- **The PAID stamp** (PDF, in-app view, public page) follows `paidStamp` in `src/lib/status.ts`:
+  status "paid" with at least one payment. It is derived, never stored, and PDFs are drawn on
+  every request, never kept.
 - MIRA rules (rates, periods, deadlines) live in `src/lib/mira.ts` with their sources in
   docs/mira.md. Change both together.
 - **Not GST-registered means no GST anywhere** (`gst_registered`, the switch in Settings; the rule
