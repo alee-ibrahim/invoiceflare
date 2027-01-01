@@ -102,11 +102,7 @@ export function CustomerForm({ existing, back }: { existing?: CustomerDetail; ba
     <Page width="narrow">
       <PageHeader
         title={existing ? `Edit ${existing.name}` : "New customer"}
-        description={
-          gst
-            ? "Their TIN and address are printed on tax invoices."
-            : "Their name and address are printed on invoices and quotes."
-        }
+        description="Their TIN, address, contact, phone and email are printed on invoices and quotes."
         actions={
           <Button disabled={saving} onClick={() => void save()}>
             Save customer
@@ -131,21 +127,21 @@ export function CustomerForm({ existing, back }: { existing?: CustomerDetail; ba
                 <FieldDescription className="text-destructive">{errors.name}</FieldDescription>
               )}
             </Field>
-            {gst && (
-              <Field>
-                <FieldLabel htmlFor="tin">TIN</FieldLabel>
-                <Input
-                  id="tin"
-                  value={tin}
-                  onChange={(e) => setTin(e.target.value)}
-                  placeholder="1000000GST501"
-                />
+            <Field>
+              <FieldLabel htmlFor="tin">TIN</FieldLabel>
+              <Input
+                id="tin"
+                value={tin}
+                onChange={(e) => setTin(e.target.value)}
+                placeholder={gst ? "1000000GST501" : undefined}
+              />
+              {gst && (
                 <FieldDescription>
                   Needed on a tax invoice to a GST-registered buyer.
                 </FieldDescription>
-              </Field>
-            )}
-            <Field className={gst ? undefined : "sm:col-span-2"}>
+              )}
+            </Field>
+            <Field>
               <FieldLabel htmlFor="currency">Default currency</FieldLabel>
               <NativeSelect
                 id="currency"

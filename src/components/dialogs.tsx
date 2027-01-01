@@ -137,7 +137,7 @@ function SendDialogBody({
           <DialogTitle>Send by email</DialogTitle>
           <DialogDescription>
             The PDF is attached and the message ends with the document's public link.
-            {issuesDraft && " Sending a draft issues it first, so it gets its number."}
+            {issuesDraft && " Sending a draft issues it first, and {number} becomes its number."}
           </DialogDescription>
         </DialogHeader>
         {info.emailProblem && (

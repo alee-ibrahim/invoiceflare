@@ -7,6 +7,7 @@
 import { formatDayNumeric } from "@/lib/dates"
 import { documentShowsGst, documentTitle, printedTin } from "@/lib/gst"
 import { formatAmount, formatFx, formatQuantity, formatRate } from "@/lib/money"
+import { documentParty, partyLines } from "@/lib/party"
 import { paidStamp } from "@/lib/status"
 import { TAX_CATEGORY_LABELS } from "@/lib/totals"
 import type { Business } from "./business"
@@ -33,7 +34,8 @@ export interface DocumentContent {
   businessDetails: Array<string>
   /** Number, dates, reference and currency, labelled. */
   facts: Array<[string, string]>
-  party: { heading: string; name: string; address: Array<string>; tin: string }
+  /** The customer, and under their name their details, a line each (`partyLines`). */
+  party: { heading: string; name: string; details: Array<string> }
   /** A row per line, its cells in the order of `documentColumns` (pdf.ts). */
   lines: Array<Array<string>>
   totals: Array<TotalsRow>
@@ -55,15 +57,6 @@ export function businessDetails(
     business.email,
     tin ? `TIN: ${tin}` : "",
   ].filter(Boolean)
-}
-
-/** The address lines worth printing under `name`: blank lines and lines that only repeat the name are left out. */
-export function addressLines(name: string, address: string): Array<string> {
-  const same = (a: string) => a.trim().replace(/\s+/g, " ").toLowerCase()
-  return address
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l && same(l) !== same(name))
 }
 
 /** An amount taken off a total: "(324,000.00)". */
@@ -194,8 +187,7 @@ export function documentContent(business: Business, doc: DocumentDetail): Docume
     party: {
       heading: doc.kind === "quote" ? "QUOTATION FOR" : "BILL TO",
       name: doc.customerName,
-      address: addressLines(doc.customerName, doc.customerAddress),
-      tin: showsGst ? doc.customerTin : "",
+      details: partyLines(documentParty(doc)),
     },
     lines: doc.lines.map((line, i) => [
       String(i + 1),

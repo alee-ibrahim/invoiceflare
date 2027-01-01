@@ -37,8 +37,9 @@ easy to break.
   docs/mira.md. Change both together.
 - **Not GST-registered means no GST anywhere** (`gst_registered`, the switch in Settings; the rule
   is in `src/lib/gst.ts`). The server saves nothing with GST for such a business, whatever it is
-  sent (`isGstRegistered`), and every column, field, label, file or email about GST or the TINs it
-  needs is behind `useGst()` or, on a document, `documentShowsGst`. The switch rewrites no stored
+  sent (`isGstRegistered`), and every column, field, label, file or email about GST, the business's
+  own GST number or a supplier's TIN is behind `useGst()` or, on a document, `documentShowsGst`. A
+  customer's TIN identifies them and always shows. The switch rewrites no stored
   record: issued documents keep the GST they charged, and turning it back on loses nothing. The
   "GST off" check in e2e/layout.spec.ts reads the pages of the seed's `cove` business.
 - **Products and projects** (`src/server/products.ts`, `src/server/projects.ts`): a line keeps
@@ -90,6 +91,11 @@ easy to break.
 - **What a document says is in `src/server/document-content.ts`**, drawn by both the PDF and the
   shared page. Add content there, never to one of them alone: customers read it, so no internal
   notes, projects or payment details. test/server/shared-page.test.ts compares the two.
+- **The customer on a document is a snapshot** (`documents.customer_*`), taken by `customerParty`
+  (`src/server/customers.ts`) when it is saved and printed by `partyLines` (`src/lib/party.ts`) on
+  the PDF, the shared page and in the app. Later edits to the customer change no saved document.
+- **A draft has no number yet**, so an email written for one says `{number}`; `sendDocument`
+  issues the document and then fills it in. Never put a draft's wording in an email.
 - **Uploaded files are hostile**: attachments (`src/server/attachments.ts`, receipts included)
   are typed by sniffing their bytes, capped at 20 MB, and served with a sandbox CSP and
   `nosniff`. They are members-only; the public link shows one only when `in_share` is set.

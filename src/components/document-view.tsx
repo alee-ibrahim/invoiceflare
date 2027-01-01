@@ -58,6 +58,7 @@ import { formatDay } from "@/lib/dates"
 import { LOGO_PREVIEW_HEIGHT, hexToRgb, inkOn, letterheadShowsName } from "@/lib/design"
 import { documentShowsGst, documentTitle, printedTin } from "@/lib/gst"
 import { formatAmount, formatFx, formatMoney, formatQuantity, formatRate } from "@/lib/money"
+import { documentParty, partyLines } from "@/lib/party"
 import { methodLabel } from "@/lib/schemas"
 import { KIND_LABELS, paidStamp } from "@/lib/status"
 import { TAX_CATEGORY_LABELS } from "@/lib/totals"
@@ -801,13 +802,14 @@ export function DocumentPreview({ doc }: { doc: DocumentDetail }) {
             <div className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
               {doc.kind === "quote" ? "Quotation for" : "Bill to"}
             </div>
-            <div className="font-medium">{doc.customerName}</div>
-            {doc.customerAddress && (
-              <div className="whitespace-pre-line text-muted-foreground">{doc.customerAddress}</div>
-            )}
-            {showsGst && doc.customerTin && <div>TIN {doc.customerTin}</div>}
+            <div className="font-medium wrap-anywhere">{doc.customerName}</div>
+            {partyLines(documentParty(doc)).map((line, i) => (
+              <div key={i} className="wrap-anywhere text-muted-foreground">
+                {line}
+              </div>
+            ))}
           </div>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 sm:justify-self-end">
+          <dl className="grid grid-cols-[auto_1fr] content-start gap-x-4 gap-y-1 sm:justify-self-end">
             <dt className="text-muted-foreground">Date</dt>
             <dd className="text-right">{formatDay(doc.issueDate)}</dd>
             {doc.dueDate && (
