@@ -578,7 +578,7 @@ export function PaymentAttachmentsDialog({
 }) {
   return (
     <Dialog open={payment !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Payment attachments</DialogTitle>
           <DialogDescription>{payment?.label}</DialogDescription>

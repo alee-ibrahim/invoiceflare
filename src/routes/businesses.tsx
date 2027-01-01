@@ -388,7 +388,7 @@ function DomainsDialog({ business, onClose }: { business: BusinessSummary; onClo
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{business.name}: hostnames</DialogTitle>
           <DialogDescription>
