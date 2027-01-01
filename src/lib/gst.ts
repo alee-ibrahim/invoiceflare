@@ -9,6 +9,8 @@
  *     GST before it was turned off is final, so it still shows the GST it
  *     charged (its total would not add up otherwise). Unissued drafts are shown,
  *     and issued, without GST. An expense shows what was paid.
+ *   - A customer's TIN is theirs, an identifier and not a GST charge: it is
+ *     kept and printed whether or not the business is registered (party.ts).
  */
 import type { DocumentKind } from "./status"
 import { KIND_LABELS } from "./status"

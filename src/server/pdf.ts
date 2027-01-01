@@ -17,10 +17,12 @@ import type { DocumentDesign } from "@/lib/design"
 import { fitLogo, hexToRgb, inkOn, letterheadShowsName, tint } from "@/lib/design"
 import { printedTin } from "@/lib/gst"
 import { formatAmount } from "@/lib/money"
+import { partyLines } from "@/lib/party"
 import type { Business } from "./business"
 import type { Statement } from "./customers"
+import { customerParty } from "./customers"
 import type { DocumentContent, TotalsRow } from "./document-content"
-import { addressLines, businessDetails, documentContent } from "./document-content"
+import { businessDetails, documentContent } from "./document-content"
 import type { DocumentDetail } from "./documents"
 
 const A4 = { width: 595.28, height: 841.89 }
@@ -214,23 +216,21 @@ function drawLetterhead(
   c.y = Math.min(leftY, rightY) - 10
 }
 
-function drawParty(c: Canvas, { heading, name, address, tin }: DocumentContent["party"]) {
+function drawParty(c: Canvas, { heading, name, details }: DocumentContent["party"]) {
   c.need(70)
   c.rule()
   c.y -= 16
   c.text(heading, MARGIN, { size: 7.5, bold: true, color: MUTED })
   c.y -= 14
-  c.text(name, MARGIN, { size: 10.5, bold: true })
-  c.y -= 12.5
-  for (const line of address) {
+  for (const piece of wrap(name, c.fonts.bold, 10.5, RIGHT - MARGIN)) {
+    c.text(piece, MARGIN, { size: 10.5, bold: true })
+    c.y -= 12.5
+  }
+  for (const line of details) {
     for (const piece of wrap(line, c.fonts.regular, 8.5, 300)) {
       c.text(piece, MARGIN, { size: 8.5, color: MUTED })
       c.y -= 11.5
     }
-  }
-  if (tin) {
-    c.text(`TIN: ${tin}`, MARGIN, { size: 8.5 })
-    c.y -= 11.5
   }
   c.y -= 8
 }
@@ -638,8 +638,9 @@ export async function statementPdf(
   drawParty(c, {
     heading: "STATEMENT FOR",
     name: statement.customer.name,
-    address: addressLines(statement.customer.name, statement.customer.address),
-    tin: business.gstRegistered ? statement.customer.tin : "",
+    details: partyLines(
+      customerParty(statement.customer, statement.customer.contacts, "statement")
+    ),
   })
 
   const totals: Array<TotalsRow> = [

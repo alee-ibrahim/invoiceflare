@@ -144,6 +144,13 @@ const lineRows = async (id: string) =>
 const invoicePdf = async (id: string) =>
   pdfText(await documentPdf(await getBusiness(s), await getDocument(s, id), { logo: null }))
 
+const CUSTOMER_TIN = "TIN: 1000601GST501"
+/** The text without the customer's TIN, which must be there: it is theirs, not a GST charge. */
+function besidesCustomerTin(text: string) {
+  expect(text).toContain(CUSTOMER_TIN)
+  return text.replace(CUSTOMER_TIN, "")
+}
+
 const env = () => publicEnv(bindings) as unknown as AppEnv
 
 describe("what an unregistered business saves", () => {
@@ -216,8 +223,9 @@ describe("what an unregistered business saves", () => {
     ).toEqual({ total: 100_000, tax_total: 0 })
     for (const type of ["customers", "invoices", "quotes", "payments"] as const) {
       const { required, optional } = importColumns(type, false)
-      expect([...required, ...optional].join(" ")).not.toMatch(/gst|\btin\b|_tin/)
+      expect([...required, ...optional].join(" ")).not.toMatch(/gst/)
     }
+    expect(importColumns("customers", false).optional).toContain("tin")
     expect(importColumns("invoices", true).optional).toContain("gst_rate")
   })
 })
@@ -232,7 +240,7 @@ describe("what an unregistered business shows", () => {
     })
     const usd = await issued("invoice", { currency: "USD", exchangeRate: 154_200 })
     for (const id of [invoice, quote, credit, usd]) {
-      expect(await invoicePdf(id)).not.toMatch(GST_WORDING)
+      expect(besidesCustomerTin(await invoicePdf(id))).not.toMatch(GST_WORDING)
     }
     const text = await invoicePdf(invoice)
     expect(text).toContain("INVOICE")
@@ -242,7 +250,7 @@ describe("what an unregistered business shows", () => {
 
     const statement = await customerStatement(s, customerId, "2026-12-01", TODAY)
     const pdf = await statementPdf(await getBusiness(s), statement, { logo: null })
-    expect(await pdfText(pdf)).not.toMatch(GST_WORDING)
+    expect(besidesCustomerTin(await pdfText(pdf))).not.toMatch(GST_WORDING)
   })
 
   it("still prints a plain TIN, which is not a GST number", async () => {
@@ -258,7 +266,7 @@ describe("what an unregistered business shows", () => {
     const html = await page.text()
     expect(page.status).toBe(200)
     expect(html).toContain("<h1>INVOICE</h1>")
-    expect(html).not.toMatch(GST_WORDING)
+    expect(besidesCustomerTin(html)).not.toMatch(GST_WORDING)
 
     const business = await getBusiness(s)
     const mail = defaultMail(business, await getDocument(s, id))

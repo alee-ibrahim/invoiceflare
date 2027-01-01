@@ -181,7 +181,11 @@ describe("the shared page says what the PDF says", () => {
         expect(sheet).toContain(gst ? "TAX INVOICE" : "INVOICE")
         expect(sheet).toContain("PO-118")
         expect(sheet).toContain("PAYMENT DETAILS")
-        if (!gst) expect(sheet.join("\n")).not.toMatch(/GST|\bTIN\b|tax/i)
+        expect(sheet).toContain("TIN: 1000601GST501")
+        if (!gst) {
+          const rest = sheet.filter((t) => t !== "TIN: 1000601GST501")
+          expect(rest.join("\n")).not.toMatch(/GST|\bTIN\b|tax/i)
+        }
 
         expect(await expectSameAsPdf(await issued("quote", money))).toContain("TERMS OF QUOTATION")
         const credit = await issued("credit_note", { ...money, creditedInvoiceId: invoice })

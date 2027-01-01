@@ -73,8 +73,8 @@ function inspect() {
 }
 
 /**
- * A business that is not GST-registered ("cove"): no page or form says GST, TIN
- * or "tax invoice". Settings is left out: it holds the switch. So is the
+ * A business that is not GST-registered ("cove"): no page or form says GST
+ * or "tax invoice", beyond its customers' own TINs. Settings is left out: it holds the switch. So is the
  * invoice issued before the switch, which keeps the GST it charged.
  */
 test("GST off: nothing mentions GST", async ({ page }) => {
@@ -86,8 +86,13 @@ test("GST off: nothing mentions GST", async ({ page }) => {
         el.getAttribute("placeholder") ?? "",
         el.getAttribute("aria-label") ?? "",
       ])
-      const text = [(root as HTMLElement).innerText, ...attrs].join("\n")
-      return text.match(/.*(GST|\bTIN\b|tax invoice|out.of.scope|zero-rated|input tax).*/gi) ?? []
+      // A customer's own TIN (1000…GST…, in the seed) is shown to every business.
+      const text = [(root as HTMLElement).innerText, ...attrs]
+        .join("\n")
+        .replace(/1000\d{3}GST\d{3}/g, "")
+      return (
+        text.match(/.*(GST|supplier TIN|tax invoice|out.of.scope|zero-rated|input tax).*/gi) ?? []
+      )
     })
     for (const line of found) problems.push(`${where}: ${line.trim()}`)
   }

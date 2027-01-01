@@ -11,6 +11,7 @@
  */
 import { NO_GST, withoutGst } from "@/lib/gst"
 import { FX_SCALE } from "@/lib/money"
+import type { Party } from "@/lib/party"
 import type { DocumentInput, DocumentsSearch } from "@/lib/schemas"
 import type { DocumentKind, DocumentStatus } from "@/lib/status"
 import { KIND_LABELS, invoiceStatus } from "@/lib/status"
@@ -19,6 +20,7 @@ import { computeTotals, mvrTotals } from "@/lib/totals"
 import { attachmentsCleanup, deleteObjects } from "./attachments"
 import { auditStatement } from "./audit"
 import { isGstRegistered, takeNumber } from "./business"
+import { customerParty, listContacts } from "./customers"
 import { likePattern, newId, newToken, now, pageOf } from "./db"
 import { ownProductIds } from "./products"
 import { checkProject } from "./projects"
@@ -88,6 +90,9 @@ export interface EmailRecord {
 export interface DocumentDetail extends DocumentSummary {
   customerTin: string
   customerAddress: string
+  customerContact: string
+  customerPhone: string
+  customerEmail: string
   exchangeRate: number
   taxMode: TaxMode
   subtotal: number
@@ -129,6 +134,9 @@ export interface DocumentRow {
   customer_name: string
   customer_tin: string
   customer_address: string
+  customer_contact: string
+  customer_phone: string
+  customer_email: string
   issue_date: string
   due_date: string | null
   valid_until: string | null
@@ -336,6 +344,9 @@ export async function getDocument(s: Scope, id: string): Promise<DocumentDetail>
     ...toSummary(row),
     customerTin: row.customer_tin,
     customerAddress: row.customer_address,
+    customerContact: row.customer_contact,
+    customerPhone: row.customer_phone,
+    customerEmail: row.customer_email,
     exchangeRate: row.exchange_rate,
     taxMode: row.tax_mode,
     subtotal: row.subtotal,
@@ -421,16 +432,22 @@ export async function getDocument(s: Scope, id: string): Promise<DocumentDetail>
   }
 }
 
-async function customerSnapshot(s: Scope, customerId: string) {
+/** The customer as a new document freezes them. */
+export async function customerSnapshot(
+  s: Scope,
+  customerId: string,
+  kind: DocumentKind
+): Promise<Party> {
   const db = s.db
   const c = await db
     .prepare(
-      "SELECT name, tin, address, archived_at FROM customers WHERE id = ? AND business_id = ?"
+      "SELECT name, tin, address, phone, email FROM customers WHERE id = ? AND business_id = ?"
     )
     .bind(customerId, s.bid)
-    .first<{ name: string; tin: string; address: string; archived_at: number | null }>()
+    .first<{ name: string; tin: string; address: string; phone: string; email: string }>()
   if (!c) throw invalid("Pick a customer.")
-  return c
+  const contacts = await listContacts(s, customerId)
+  return customerParty(c, contacts, kind === "quote" ? "quote" : "invoice")
 }
 
 function checkInput(kind: DocumentKind, input: DocumentInput) {
@@ -529,7 +546,7 @@ export async function createDocument(
   const db = s.db
   const input = await allowedInput(s, raw)
   checkInput(kind, input)
-  const customer = await customerSnapshot(s, input.customerId)
+  const customer = await customerSnapshot(s, input.customerId, kind)
   // Credit notes follow the invoice they credit.
   const projectId = kind === "credit_note" ? null : await checkProject(s, input.projectId)
   const products = await ownProductIds(
@@ -545,10 +562,11 @@ export async function createDocument(
     db
       .prepare(
         `INSERT INTO documents (id, business_id, kind, status, customer_id, customer_name, customer_tin,
-          customer_address, issue_date, due_date, valid_until, reference, currency, exchange_rate,
+          customer_address, customer_contact, customer_phone, customer_email,
+          issue_date, due_date, valid_until, reference, currency, exchange_rate,
           tax_mode, subtotal, tax_total, total, subtotal_mvr, tax_total_mvr, total_mvr, notes, internal_notes, terms,
           source_quote_id, credited_invoice_id, recurring_id, project_id, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
@@ -558,6 +576,9 @@ export async function createDocument(
         customer.name,
         customer.tin,
         customer.address,
+        customer.contact,
+        customer.phone,
+        customer.email,
         input.issueDate,
         kind === "invoice" ? input.dueDate : null,
         kind === "quote" ? input.validUntil : null,
@@ -618,7 +639,7 @@ export async function updateDocument(
     )
   }
   checkInput(row.kind, input)
-  const customer = await customerSnapshot(s, input.customerId)
+  const customer = await customerSnapshot(s, input.customerId, row.kind)
   const projectId =
     row.kind === "credit_note"
       ? null
@@ -636,6 +657,7 @@ export async function updateDocument(
     db
       .prepare(
         `UPDATE documents SET customer_id = ?, customer_name = ?, customer_tin = ?, customer_address = ?,
+          customer_contact = ?, customer_phone = ?, customer_email = ?,
           issue_date = ?, due_date = ?, valid_until = ?, reference = ?, currency = ?, exchange_rate = ?,
           tax_mode = ?, subtotal = ?, tax_total = ?, total = ?, subtotal_mvr = ?, tax_total_mvr = ?,
           total_mvr = ?, notes = ?, internal_notes = ?, terms = ?, credited_invoice_id = ?, project_id = ?,
@@ -647,6 +669,9 @@ export async function updateDocument(
         customer.name,
         customer.tin,
         customer.address,
+        customer.contact,
+        customer.phone,
+        customer.email,
         input.issueDate,
         row.kind === "invoice" ? input.dueDate : null,
         row.kind === "quote" ? input.validUntil : null,

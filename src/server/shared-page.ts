@@ -272,8 +272,7 @@ ${content.businessDetails.map((l) => `<p class="muted">${e(l)}</p>`).join("\n")}
 <section class="party">
 <h2>${e(party.heading)}</h2>
 <p class="name">${e(party.name)}</p>
-${party.address.map((l) => `<p class="muted">${e(l)}</p>`).join("\n")}
-${party.tin ? `<p>TIN: ${e(party.tin)}</p>` : ""}
+${party.details.map((l) => `<p class="muted">${e(l)}</p>`).join("\n")}
 </section>
 ${linesTable(content, doc.currency)}
 <div class="sum">

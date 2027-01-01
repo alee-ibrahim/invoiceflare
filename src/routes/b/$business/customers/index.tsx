@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/empty"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { listCustomersFn } from "@/functions"
-import { useCan, useGst } from "@/hooks/use-app-info"
+import { useCan } from "@/hooks/use-app-info"
 import type { CustomerSummary } from "@/server/customers"
 
 const searchSchema = z.object({
@@ -82,7 +82,6 @@ const columns = helper.columns([
   }),
 ])
 
-const withoutTin = columns.filter((c) => c.id !== "tin")
 const LAYOUT: Partial<Record<string, ColumnLayout>> = {
   name: { card: "title" },
   phone: { card: "subtitle", className: "w-36" },
@@ -98,10 +97,9 @@ function CustomersPage() {
   const navigate = useNavigate()
   const canWrite = useCan("customers.write")
   const [q, setQ] = React.useState(search.q ?? "")
-  const gst = useGst()
   const table = useTable({
     features,
-    columns: gst ? columns : withoutTin,
+    columns,
     data: data.rows,
     getRowId: (c) => c.id,
   })
@@ -139,7 +137,7 @@ function CustomersPage() {
           </InputGroupAddon>
           <InputGroupInput
             type="search"
-            placeholder={gst ? "Name, TIN or email" : "Name or email"}
+            placeholder="Name, TIN or email"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             aria-label="Search customers"
@@ -159,7 +157,7 @@ function CustomersPage() {
               <EmptyTitle>{search.q ? "Nothing matches" : "No customers yet"}</EmptyTitle>
               <EmptyDescription>
                 {search.q
-                  ? `Try another name or ${gst ? "TIN" : "email"}.`
+                  ? "Try another name or TIN."
                   : "Add your first customer, or import a list from a spreadsheet."}
               </EmptyDescription>
             </EmptyHeader>

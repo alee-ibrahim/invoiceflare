@@ -1,4 +1,5 @@
 /** Customers, their contacts, balances and statements. */
+import type { Party } from "@/lib/party"
 import type { ContactInput, CustomerInput } from "@/lib/schemas"
 import { attachmentsCleanup, deleteObjects } from "./attachments"
 import { auditStatement } from "./audit"
@@ -360,23 +361,49 @@ export async function deleteCustomer(
   if (bucket) await deleteObjects(bucket, files.keys)
 }
 
+const CONTACT_FLAGS = {
+  invoice: "getsInvoices",
+  quote: "getsQuotes",
+  statement: "getsStatements",
+  reminder: "getsReminders",
+} as const
+
+const emailList = (emails: string) =>
+  emails
+    .split(/[,;\s]+/)
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+
+/**
+ * The customer as printed on a document: the first contact who gets that kind
+ * of document, whose phone and email stand in for the customer's own if those
+ * are not filled in. Never their notes, which are the business's.
+ */
+export function customerParty(
+  customer: Pick<Customer, "name" | "tin" | "address" | "phone" | "email">,
+  contacts: ReadonlyArray<Contact>,
+  purpose: "invoice" | "quote" | "statement"
+): Party {
+  const contact = contacts.find((c) => c[CONTACT_FLAGS[purpose]])
+  return {
+    name: customer.name,
+    address: customer.address,
+    contact: contact?.name ?? "",
+    phone: customer.phone || (contact?.phone ?? ""),
+    email: customer.email || (emailList(contact?.emails ?? "")[0] ?? ""),
+    tin: customer.tin,
+  }
+}
+
 /** Who gets a kind of mail by default: every flagged contact's addresses, else the customer's own. */
 export function defaultRecipients(
   customer: Pick<Customer, "email">,
   contacts: ReadonlyArray<Contact>,
-  purpose: "invoice" | "quote" | "statement" | "reminder"
+  purpose: keyof typeof CONTACT_FLAGS
 ): Array<string> {
-  const flag = {
-    invoice: "getsInvoices",
-    quote: "getsQuotes",
-    statement: "getsStatements",
-    reminder: "getsReminders",
-  } as const
   const fromContacts = contacts
-    .filter((c) => c[flag[purpose]])
-    .flatMap((c) => c.emails.split(/[,;\s]+/))
-    .map((e) => e.trim().toLowerCase())
-    .filter(Boolean)
+    .filter((c) => c[CONTACT_FLAGS[purpose]])
+    .flatMap((c) => emailList(c.emails))
   const list = fromContacts.length
     ? fromContacts
     : customer.email
@@ -401,7 +428,7 @@ export interface StatementLine {
 }
 
 export interface Statement {
-  customer: Customer
+  customer: CustomerDetail
   from: string
   to: string
   opening: number

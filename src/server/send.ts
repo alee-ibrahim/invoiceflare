@@ -48,14 +48,21 @@ export function pdfFilename(
 
 export const shareUrl = (origin: string, token: string) => `${origin}/s/${token}`
 
-/** The subject and message offered in the send dialog. */
+/**
+ * Stands for the document's number in a subject or message written while it is
+ * still a draft. Sending issues it first, and then fills the number in.
+ */
+const NUMBER_FIELD = "{number}"
+
+const fillNumber = (text: string, number: string) => text.replaceAll(NUMBER_FIELD, () => number)
+
+/** The subject and message of a document's email, as offered in the send dialog and sent by the cron. */
 export function defaultMail(
   business: Business,
   doc: DocumentDetail
 ): { subject: string; message: string } {
-  const label = KIND_LABELS[doc.kind].one.toLowerCase()
   const name = business.name || "us"
-  const number = doc.number ?? `draft ${label}`
+  const number = doc.number ?? NUMBER_FIELD
   const subject = `${KIND_LABELS[doc.kind].one} ${number} from ${name}`
   const lines = [`Dear ${doc.customerName},`]
   if (doc.kind === "invoice") {
@@ -102,6 +109,9 @@ export async function sendDocument(
   const token = await ensureShareToken(s, request.id)
   const doc = await getDocument(s, request.id)
   if (doc.status === "void") throw invalid("This document is void.")
+  // Issued above, so it has its number.
+  const subject = fillNumber(request.subject, doc.number!)
+  const message = fillNumber(request.message, doc.number!)
   const pdf = await renderDocumentPdf(env, doc, business)
   const extra = await emailAttachments(s, env.FILES, doc.id)
   const link = shareUrl(origin, token)
@@ -119,14 +129,9 @@ export async function sendDocument(
     {
       to: request.to,
       cc: request.cc,
-      subject: request.subject,
-      text: `${request.message}\n\n${link}`,
-      html: mailHtml(
-        business,
-        request.message,
-        link,
-        `View ${KIND_LABELS[doc.kind].one.toLowerCase()}`
-      ),
+      subject,
+      text: `${message}\n\n${link}`,
+      html: mailHtml(business, message, link, `View ${KIND_LABELS[doc.kind].one.toLowerCase()}`),
       attachments: [
         { filename: pdfFilename(business, doc), content: pdf, type: "application/pdf" },
         ...extra,

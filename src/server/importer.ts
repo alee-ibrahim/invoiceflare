@@ -18,7 +18,7 @@ import { auditStatement } from "./audit"
 import { isGstRegistered } from "./business"
 import { newId, now } from "./db"
 import type { Scope } from "./db"
-import { refreshInvoice } from "./documents"
+import { customerSnapshot, refreshInvoice } from "./documents"
 
 export const normalizeHeader = (h: string) =>
   h
@@ -307,10 +307,7 @@ async function importDocuments(
       customers
     )
     if (ctx.commit) {
-      const customer = await ctx.db
-        .prepare("SELECT name, tin, address FROM customers WHERE id = ? AND business_id = ?")
-        .bind(customerId, ctx.bid)
-        .first<{ name: string; tin: string; address: string }>()
+      const customer = await customerSnapshot(ctx, customerId, kind)
       const id = newId()
       const t = now()
       const status =
@@ -319,9 +316,9 @@ async function importDocuments(
         ctx.db
           .prepare(
             `INSERT INTO documents (id, business_id, kind, number, status, customer_id, customer_name, customer_tin, customer_address,
-              issue_date, due_date, valid_until, reference, currency, exchange_rate, tax_mode, subtotal, tax_total, total,
+              customer_contact, customer_phone, customer_email, issue_date, due_date, valid_until, reference, currency, exchange_rate, tax_mode, subtotal, tax_total, total,
               subtotal_mvr, tax_total_mvr, total_mvr, issued_at, created_by, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'document', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'document', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           )
           .bind(
             id,
@@ -330,9 +327,12 @@ async function importDocuments(
             status === "draft" ? null : number,
             status,
             customerId,
-            customer?.name ?? r.customer,
-            customer?.tin || r.customer_tin || "",
-            customer?.address ?? "",
+            customer.name,
+            customer.tin || r.customer_tin || "",
+            customer.address,
+            customer.contact,
+            customer.phone,
+            customer.email,
             issueDate,
             kind === "invoice" ? secondDate : null,
             kind === "quote" ? secondDate : null,
