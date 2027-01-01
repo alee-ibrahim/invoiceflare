@@ -141,6 +141,58 @@ test("GST off: nothing mentions GST", async ({ page }) => {
   expect(problems).toEqual([])
 })
 
+/**
+ * A dialog taller than the screen scrolls inside itself under a finger, from
+ * its title to its last button: portrait, landscape, and with a keyboard open.
+ */
+for (const [width, height] of [
+  [360, 740],
+  [740, 360],
+  [390, 400],
+] as const) {
+  test.describe(`dialogs at ${width} x ${height}`, () => {
+    test.use({ viewport: { width, height } })
+
+    test("title and buttons can be scrolled to", async ({ page }) => {
+      const cdp = await page.context().newCDPSession(page)
+      const swipe = async (from: number, to: number) => {
+        const at = (y: number) => [{ x: width / 2, y: height * y }]
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(from) })
+        for (let i = 1; i <= 8; i++) {
+          const touchPoints = at(from + ((to - from) * i) / 8)
+          await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints })
+        }
+        await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      }
+      const invoice = await firstLink(page, "/invoices", /^\/b\/palm\/invoices\/\w{16}$/)
+      const customer = await firstLink(page, "/customers", /^\/b\/palm\/customers\/\w{16}$/)
+      for (const [path, button, message] of [
+        [invoice!, "Send", "#send-message"],
+        [customer!, "Email", "#ss-msg"],
+        [`${B}/users`, "Add person", null],
+        ["/businesses", "New business", null],
+      ] as const) {
+        await page.goto(path, { waitUntil: "networkidle" })
+        if (path === customer) await page.getByRole("tab", { name: "Statement" }).click()
+        await page.getByRole("button", { name: button }).first().click()
+        const dialog = page.getByRole("dialog")
+        if (message) await dialog.locator(message).fill("A made-up line.\n".repeat(30))
+        const title = dialog.locator("[data-slot=dialog-title]")
+        const last = dialog.locator("[data-slot=dialog-footer] button").last()
+        for (const [target, from, to] of [
+          [last, 0.75, 0.2],
+          [title, 0.25, 0.8],
+        ] as const) {
+          await expect(async () => {
+            await swipe(from, to)
+            await expect(target).toBeInViewport({ ratio: 1, timeout: 300 })
+          }, `${path}: ${button}`).toPass({ timeout: 20_000 })
+        }
+      }
+    })
+  })
+}
+
 for (const width of WIDTHS) {
   test.describe(`${width} px`, () => {
     test.use({ viewport: { width, height: 800 } })

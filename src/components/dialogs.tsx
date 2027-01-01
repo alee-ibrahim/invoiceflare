@@ -233,7 +233,7 @@ function PaymentDialogBody({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>Record a payment</DialogTitle>
           <DialogDescription>

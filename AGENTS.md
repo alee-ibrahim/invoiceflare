@@ -125,6 +125,8 @@ easy to break.
   `src/styles.css`); page titles are `text-lg`. Stat tiles go through `StatGrid`/`StatCard`
   (`src/components/stat.tsx`, two to a row on phones) and tab lists through `TabStrip`
   (`src/components/tab-strip.tsx`: one row that scrolls inside itself, never wraps).
+- **Dialogs** are capped at 92svh and scroll inside themselves, from a layer in `src/styles.css`;
+  don't repeat it per dialog.
 - **Layout check**: `pnpm test:layout` (Playwright, CI job "Phone layout") opens every page at
   360 and 412 px against the seed and fails on sideways scroll or overlapping controls.
 - **Document design** (`src/lib/design.ts`, migration 0011): per business, name beside the logo,

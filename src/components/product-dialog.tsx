@@ -106,7 +106,7 @@ function ProductDialogBody({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{existing ? "Edit product" : "Add a product"}</DialogTitle>
           <DialogDescription>

@@ -153,7 +153,7 @@ function ExpenseDialogBody({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{existing ? "Edit expense" : "Record an expense"}</DialogTitle>
           <DialogDescription>
